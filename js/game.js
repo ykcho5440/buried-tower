@@ -227,6 +227,11 @@ function overhealCeil(b){
   return Math.max(c, Math.round(b.hpMax * 2.5));
 }
 /* v5-7 — 등반 슬롯 HP 천장 (초월 치유(진) 보유 시 최대 HP × 2.5까지 유지) */
+/* v5-11 — 초월 회복(오버힐) 표시: hp > hpMax 이면 HP 바를 황금·민트로 구분하고 '초월 +N' 미니 배지를 붙인다 */
+function hpOverTag(hp, hpMax){
+  const d = Math.round((hp||0) - (hpMax||0));
+  return d > 0 ? `<span class="hpOverTag">초월 +${fmt(d)}</span>` : '';
+}
 function runHpCeil(st){
   if(st && st.eq && st.eq.overhealTrue) return Math.max(st.cap, Math.round(st.hpMax * 2.5));
   return st ? st.hpMax : 1;
@@ -735,6 +740,8 @@ function itemScore(it){
   for(const u of uniqList(it)) sc += uniqScore(u);
   return Math.round(sc);
 }
+/* v5-11 — 장비 점수는 생성 당시(it.score)에 얼어붙은 값이 아니라 항상 지금 내 totalStats() 기준으로 실시간 계산한다 */
+function liveScore(it){ return it ? itemScore(it) : 0; }
 function disenchantValue(it){
   return Math.round(DATA.RARITY[it.rar].souls * 0.8 + (G.run? G.run.floor : 1) * 1.0);
 }
@@ -1892,7 +1899,7 @@ function settleDeath(cause){
   saveStats();
   let best = null;
   for(const slot of DATA.SLOT_ORDER){
-    const it = r.equip[slot]; if(it && (!best || it.score > best.score)) best = it;
+    const it = r.equip[slot]; if(it && (!best || liveScore(it) > liveScore(best))) best = it;
   }
   const corpse = {
     nm: r.nm, job: r.job, jobNm: DATA.JOB_MAP[r.job].nm, lv: r.lv, floor: r.floor,
@@ -2553,7 +2560,8 @@ function autoLoot(){
   const L = G.loot, cur = L.old;
   const v = lootVerdict(L.item, cur);
   if(v.blocked){ doLootKeep(); return; }          // 빌드 주의 — 자동으로 위험한 장착을 하지 않는다
-  if(!cur || L.item.score > cur.score) doLootTake(); else doLootKeep();
+  /* v5-11 — 낡은 .score 대신 실시간 점수(lootVerdict가 방금 계산한 newScore/oldScore)로 비교 */
+  if(!cur || v.newScore > v.oldScore) doLootTake(); else doLootKeep();
 }
 function autoSkillPick(){
   if(G.scr!=='skillpick' || !G.skPick) return;
@@ -3003,10 +3011,13 @@ function itemDetailHtml(it, opts){
   const uniqHtml2 = us.length
     ? `<div class="detailSec"><h4>${isU? '고유 능력 ('+us.length+'종)' : '고유 옵션'}</h4>${us.map((u,idx)=>{ const fg = isForbidden(u.k); return `<div class="uniqBox ${u.p?'p':''}${isU?' u':''}${fg?' fg':''}"><b>◆ ${kwChip(u.nm, uniqKw(u), 'uniqKw')}${fg? ' <span class="fgBadge">금기</span>':''}${isU? ` <span class="ubIdx">${idx+1}</span>`:''}</b><span>${u.desc}</span><em>${uniqExplain(u)}</em></div>`; }).join('')}</div>`
     : `<div class="detailSec"><h4>고유 옵션</h4><p class="dnote">고유 옵션이 없는 장비다(영웅 이상 등급에서 붙는다).</p></div>`;
-  let cmpLine = `<div class="dstatRow"><span>장비 점수</span><b>${fmt(it.score)}</b><em>높을수록 강하다</em></div>`;
+  /* v5-11 — 상세 시트 점수도 실시간 itemScore() 기준(낡은 it.score 사용 금지) */
+  const scIt = itemScore(it);
+  let cmpLine = `<div class="dstatRow"><span>장비 점수</span><b>${fmt(scIt)}</b><em>높을수록 강하다</em></div>`;
   if(opts.cmp){
-    const d = it.score - opts.cmp.score;
-    cmpLine = `<div class="dstatRow"><span>장비 점수</span><b>${fmt(it.score)}</b><em>비교 ${fmt(opts.cmp.score)} · ${d>=0?'▲ +':'▼ '}${fmt(Math.abs(d))}</em></div>`;
+    const scCmp = itemScore(opts.cmp);
+    const d = scIt - scCmp;
+    cmpLine = `<div class="dstatRow"><span>장비 점수</span><b>${fmt(scIt)}</b><em>비교 ${fmt(scCmp)} · ${d>=0?'▲ +':'▼ '}${fmt(Math.abs(d))}</em></div>`;
   }
   const dis = disenchantValue(it);
   const badge = opts.equipped? '<span class="tag g">장착 중</span>' : (opts.which==='new'? '<span class="tag c">새 장비</span>' : (opts.cmp? '<span class="tag">현재 장비</span>':''));
@@ -3806,7 +3817,7 @@ function htmlRoom(){
         ${curBox}
         <div class="statBox">
           <div class="sb-name"><b>${r.nm} <span>Lv.${r.lv}</span></b><em style="font-style:normal;font-size:10px;color:#9c92aa">${DATA.JOB_MAP[r.job].nm}</em></div>
-          <div class="hpBar"><i style="width:${hpPct}%"></i><span>${fmt(r.hp)}/${fmt(st.hpMax)}</span></div>
+          <div class="hpBar${r.hp > st.hpMax + 0.5 ? ' over' : ''}"><i style="width:${hpPct}%"></i><span>${fmt(r.hp)}/${fmt(st.hpMax)}${hpOverTag(r.hp, st.hpMax)}</span></div>
           <div class="xpBar"><i style="width:${xpPct}%"></i><span>Exp ${xpPct.toFixed(1)}%</span></div>
           ${statStrip}
         </div>
@@ -3982,7 +3993,7 @@ function htmlBattle(){
     <div class="meBar">
       <div class="mb-top"><b>${r.nm}</b><span>Lv.${r.lv}</span><span class="sp"></span></div>
       <div class="guardRow me" id="meGuard" aria-label="방벽·보호막"></div>
-      <div class="hpBar me"><i id="meHpFill" style="width:100%"></i><span id="meHpTx"></span></div>
+      <div class="hpBar me" id="meHpBar"><i id="meHpFill" style="width:100%"></i><span id="meHpTx"></span></div>
       <div class="meShieldRow"><span class="shBar" id="meShWrap" style="flex:1"><i id="meShFill"></i></span><span class="pips" id="meBarrier"></span></div>
       <div class="statusRow" id="meSt"></div>
       ${meEquipRowHtml()}
@@ -4029,7 +4040,9 @@ function updateBattleHud(){
   }
   // me
   const mhf = byId('meHpFill'); if(mhf) mhf.style.width = clamp(b.hp/Math.max(1,b.hpMax)*100,0,100)+'%';
-  setT('meHpTx', `${fmt(b.hp)} / ${fmt(b.hpMax)}`);
+  /* v5-11 — 초월 회복(오버힐)이면 바에 over 클래스 + '초월 +N' 배지 */
+  const mht = byId('meHpTx'); if(mht) mht.innerHTML = `${fmt(b.hp)} / ${fmt(b.hpMax)}${hpOverTag(b.hp, b.hpMax)}`;
+  const mhb = byId('meHpBar'); if(mhb) mhb.classList.toggle('over', b.hp > b.hpMax + 0.5);
   const msf = byId('meShFill'); if(msf) msf.style.width = clamp(b.shield/Math.max(1,b.hpMax)*100,0,100)+'%';
   const msw = byId('meShWrap'); if(msw) msw.style.display = b.shield>0? '' : 'none';
   const mbp = byId('meBarrier'); if(mbp) mbp.innerHTML = pipsHtml(b.barrier||0);
@@ -4080,9 +4093,8 @@ function lootWhy(it, old){
   if(!it) return '';
   let base = '';
   if(old){
-    const A = itemScoreParts(it), B = itemScoreParts(old);
-    const sum = o => o.w.hp + o.w.def + o.w.str + o.w.dex + o.w.int + o.w.fai + o.w.crit;
-    const totalDiff = (sum(A) + A.uqC) - (sum(B) + B.uqC);
+    /* v5-11 — totalDiff는 lootVerdict가 쓰는 실시간 itemScore 차이와 같은 값(반올림 포함)이라 방향이 100% 일치 */
+    const totalDiff = itemScore(it) - itemScore(old);
     if(totalDiff === 0) base = '옵션 총합 거의 동일';
     else {
       const win = totalDiff > 0 ? it : old, lose = totalDiff > 0 ? old : it;
@@ -4147,17 +4159,22 @@ function lootVerdict(it, old){
   const blockIfRisky = v => (risky.length && v.winner === 'new')
     ? Object.assign({}, v, {winner:'tie', cls:'warn', blocked:true, headline:'⚠ 빌드 주의 — 직접 확인 후 장착', why})
     : Object.assign({}, v, {why});
-  if(!old) return blockIfRisky({winner:'new', ratio:1, pct:0, gain:it.score, dis, cls:'new', why,
-    headline:'▲ 빈 슬롯 — 바로 장착 추천!', sub:`장비 점수 ▲ +${fmt(it.score)}`});
-  const ratio = (it.score - old.score) / Math.max(old.score, 1);
+  if(!old){
+    const ns0 = itemScore(it);
+    return blockIfRisky({winner:'new', ratio:1, pct:0, gain:ns0, dis, cls:'new', why, newScore:ns0, oldScore:0,
+      headline:'▲ 빈 슬롯 — 바로 장착 추천!', sub:`장비 점수 ▲ +${fmt(ns0)}`});
+  }
+  /* v5-11 — 생성 당시 얼어붙은 it.score/old.score 대신 비교 순간의 totalStats() 기준 실시간 점수로 비교(낡은 전설 장비가 잡템에게 지는 역전 버그 수정) */
+  const ns = itemScore(it), os = itemScore(old);
+  const ratio = (ns - os) / Math.max(os, 1);
   const pct = Math.min(999, Math.round(Math.abs(ratio)*100));
-  const gain = it.score - old.score;
-  const sc = `장비 점수 ${fmt(it.score)} vs ${fmt(old.score)}`;
-  if(ratio >= 0.05) return blockIfRisky({winner:'new', ratio, pct, gain, dis, cls:'new', why,
+  const gain = ns - os;
+  const sc = `장비 점수 ${fmt(ns)} vs ${fmt(os)}`;
+  if(ratio >= 0.05) return blockIfRisky({winner:'new', ratio, pct, gain, dis, cls:'new', why, newScore:ns, oldScore:os,
     headline:`▲ 새 장비 장착 추천! (+${pct}%)`, sub:`${sc} · ▲ +${fmt(gain)}`});
-  if(ratio <= -0.05) return blockIfRisky({winner:'old', ratio, pct, gain, dis, cls:'old', why,
+  if(ratio <= -0.05) return blockIfRisky({winner:'old', ratio, pct, gain, dis, cls:'old', why, newScore:ns, oldScore:os,
     headline:`▼ 분해 추천! (영혼석 +${dis})`, sub:`${sc} · ▼ −${fmt(Math.abs(gain))}`});
-  return blockIfRisky({winner:'tie', ratio, pct, gain, dis, cls:'tie', why,
+  return blockIfRisky({winner:'tie', ratio, pct, gain, dis, cls:'tie', why, newScore:ns, oldScore:os,
     headline:'≒ 취향 차이 (고유 효과 확인)', sub:`${sc} · ${gain>=0?'+':'−'}${fmt(Math.abs(gain))} (±${pct}%)`});
 }
 function htmlLoot(){
@@ -5053,7 +5070,7 @@ const ACT = {
     if(L.old && v.winner === 'new'){
       openConfirm({ title: '잠깐!',
         msg: `새 장비가 더 강해요(+${v.pct}%). 정말 분해할까요?`,
-        sub: `${L.item.nm} (${fmt(L.item.score)}점) vs ${L.old.nm} (${fmt(L.old.score)}점) — 분해하면 영혼석 +${v.dis} ◆만 받는다`,
+        sub: `${L.item.nm} (${fmt(v.newScore)}점) vs ${L.old.nm} (${fmt(v.oldScore)}점) — 분해하면 영혼석 +${v.dis} ◆만 받는다`,
         yes: '그래도 분해', no: '취소하고 돌아가기', danger: true,
         onYes: ()=>doLootKeep() });
       return;

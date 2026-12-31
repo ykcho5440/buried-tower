@@ -1,5 +1,6 @@
-/* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응) */
-const CACHE = 'buried-tower-v5-10';
+/* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응)
+   v5-11: 코드(HTML·JS·CSS·manifest)는 network-first — 업데이트 즉시 반영 · 미디어(webp·mp3·png)는 cache-first */
+const CACHE = 'buried-tower-v5-11';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
@@ -23,8 +24,20 @@ const ASSETS = [
   './img/skills_c.webp', './img/skills_d.webp', './img/title_skull.webp', './img/ui_soul.webp',
 ];
 
+/* 캐시 키는 쿼리스트링(?v=5.11)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
+function canon(url){
+  try{ const u = new URL(url, self.location.href); u.search = ''; u.hash = ''; return u.href; }catch(e){ return url; }
+}
+/* network-first 대상: 문서 이동 · html · js · css · manifest.json */
+function isCodeRequest(req){
+  if(req.mode === 'navigate') return true;
+  let p = '';
+  try{ p = new URL(req.url).pathname; }catch(e){ return false; }
+  return /\.(html|js|css)$/i.test(p) || /manifest\.json$/i.test(p) || p.endsWith('/');
+}
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(u => new Request(u, {cache: 'reload'})))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -34,17 +47,36 @@ self.addEventListener('fetch', e => {
   if(req.method !== 'GET') return;
   const url = new URL(req.url);
   if(url.origin !== self.location.origin) return;
-  const isNav = req.mode === 'navigate';
+
+  if(isCodeRequest(req)){
+    /* Network-first: 온라인이면 항상 최신 코드, 실패(오프라인) 시에만 캐시 폴백 */
+    e.respondWith(
+      fetch(req, {cache: 'no-store'}).then(res => {
+        if(res && res.status === 200 && res.type === 'basic'){
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(canon(req.url), copy));
+        }
+        return res;
+      }).catch(() => caches.match(req, {ignoreSearch: true}).then(hit => {
+        if(hit) return hit;
+        if(req.mode === 'navigate') return caches.match('./index.html');
+        return caches.match(canon(req.url)).then(h2 => h2 || Response.error());
+      }))
+    );
+    return;
+  }
+
+  /* Cache-first: webp · mp3 · png 등 무거운 정적 미디어 */
   e.respondWith(
     caches.match(req, {ignoreSearch: true}).then(hit => {
       if(hit) return hit;
       return fetch(req).then(res => {
-        if(res && res.status === 200 && res.type === 'basic') {
+        if(res && res.status === 200 && res.type === 'basic'){
           const copy = res.clone();
-          caches.open(CACHE).then(c => c.put(req, copy));
+          caches.open(CACHE).then(c => c.put(canon(req.url), copy));
         }
         return res;
-      }).catch(() => isNav ? caches.match('./index.html') : caches.match('./index.html'));
+      }).catch(() => Response.error());
     })
   );
 });
