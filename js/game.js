@@ -146,7 +146,17 @@ const G = {
   codexTab: 'mon',
   subBack: null,
   dice: null,
+  /* v5-3 — 등반 시작 화면에서 미리 고르는 계약·룬 (bt_start_cr_v1에 기억) */
+  startContract: null,
+  startRune: null,
 };
+(function loadStartCR(){
+  const d = LS.get('bt_start_cr_v1', null);
+  if(d && typeof d === 'object'){
+    G.startContract = (typeof d.contract === 'string')? d.contract : null;
+    G.startRune = (typeof d.rune === 'string')? d.rune : null;
+  }
+})();
 
 function isJobUnlocked(id){
   const j = DATA.JOB_MAP[id]; if(!j) return false;
@@ -746,7 +756,7 @@ function buildRun(job, reg){
     hp: job.hp,
     skills: job.skills.map(id=>({id, lv:1, cd:0})),
     equip: {weapon:null, armor:null, acc:null},
-    contract: null, rune: null, critBonus: 0, marks: [],
+    contract: startCrChosen('contract'), rune: startCrChosen('rune'), critBonus: 0, marks: [],
     floor: F0, kills: 0, souls: 0,
   };
   if(reg){
@@ -768,6 +778,8 @@ function buildRun(job, reg){
   G.auto = true; G.autoPaused = false; G.autoHold = false; G.autoStopNoted = -1;   // 새 등반은 "전투만 자동" ON으로 시작
   job.skills.forEach(id=>markSeen('skill', id));
   markSeen('region', DATA.regionOf(F0).id);
+  if(r.contract) markSeen('cr', 'c:'+r.contract);
+  if(r.rune) markSeen('cr', 'r:'+r.rune);
   const st = totalStats(); r.hp = st.hpMax;
   saveRun();
 }
@@ -1764,6 +1776,40 @@ function crList(kind){ return kind==='contract'? DATA.CONTRACTS : DATA.RUNES; }
 function crOwnedLv(kind, id){ return contractStore(kind).owned[id]||0; }
 function crName(kind){ return kind==='contract'? '계약' : '룬'; }
 function crKeyPrefix(kind){ return kind==='contract'? 'c:' : 'r:'; }
+/* ── v5-3 — 등반 시작 전 계약·룬 미리 선택 (bt_start_cr_v1 · 마지막 선택을 다음 등반에도 기억) ── */
+function crOwnedCount(kind){
+  const o = contractStore(kind).owned || {}; let n = 0;
+  for(const k in o) if((o[k]||0) > 0) n++;
+  return n;
+}
+/* 저장된 선택이 아직 보유 중(레벨>0)일 때만 유효 — 아니면 안전하게 null(없음) */
+function startCrChosen(kind){
+  const id = kind==='contract'? G.startContract : G.startRune;
+  if(!id || !crDef(kind, id) || !crOwnedLv(kind, id)) return null;
+  return id;
+}
+function setStartCr(kind, id){
+  if(kind==='contract') G.startContract = id || null; else G.startRune = id || null;
+  LS.set('bt_start_cr_v1', {contract: G.startContract || null, rune: G.startRune || null});
+}
+/* 시작 화면용 컴팩트 칩 — 오른쪽 위 계약·룬 슬롯(xBtn)과 같은 모양 */
+function startCrChipHtml(kind){
+  const kn = crName(kind), glyph = kind==='contract'? '◆' : '✦';
+  const id = startCrChosen(kind);
+  if(!id){
+    const none = crOwnedCount(kind) > 0;
+    return `<button class="xBtn empty none" data-act="startCrPick" data-kind="${kind}" aria-label="${kn} ${none? '없음 — 눌러서 고르기' : '없음 (보스·실험실 해금)'}">
+      <span class="xIco">${glyph}</span>
+      <span class="xTx"><b><em class="xK">${kn}</em></b><small>${none? '없음 · 눌러서 고르기' : '없음 (보스·실험실 해금)'}</small></span>
+    </button>`;
+  }
+  const def = crDef(kind, id), lv = crOwnedLv(kind, id), T = DATA.TIERS[def.tier];
+  const line0 = def.lines(lv)[0] || '';
+  return `<button class="xBtn ${kind==='contract'?'xc':'xr'} tier-${def.tier}" data-act="startCrPick" data-kind="${kind}" style="border-color:${T.col}99" aria-label="${kn} ${def.nm} (${T.nm} ${T.stars}성) Lv.${lv} — 눌러서 변경">
+    <span class="xIco" style="color:${T.col};border-color:${T.col}">${glyph}<i>${T.k}</i></span>
+    <span class="xTx"><b><em class="xK" style="color:${T.col}">${kn}</em> <span style="color:${T.col}">${def.nm}</span> <em class="xLv">Lv.${lv}</em></b><small>${line0}</small></span>
+  </button>`;
+}
 function crGrant(kind, id, opts){
   opts = opts||{};
   const store = contractStore(kind); const all = crList(kind);
@@ -2494,6 +2540,7 @@ function htmlJob(){
         <div class="row jobSkills">${selSkills}</div>
         <div class="row" style="color:#b8b0c6;font-size:10.5px;gap:8px"><span>HP ${sel.hp}</span><span>방어 ${sel.def}</span><span>근 ${sel.st.str}</span><span>기 ${sel.st.dex}</span><span>지 ${sel.st.int}</span><span>신 ${sel.st.fai}</span></div>
       </div>
+      <div class="startCrRow">${startCrChipHtml('contract')}${startCrChipHtml('rune')}</div>
       ${unlocked
         ? `<button class="btn red block" data-act="startRun" style="min-height:54px;font-size:17px">${sel.nm}(으)로 등반 시작</button>`
         : `<button class="btn gold block" data-act="unlockJob" data-id="${sel.id}" style="min-height:54px;font-size:14px" ${P.souls < sel.cost? 'disabled':''}>${sel.nm} 해금 — ◆ ${sel.cost}${P.souls < sel.cost? ` (◆${sel.cost-P.souls} 부족)` : ''}</button>`}
@@ -2638,6 +2685,7 @@ function htmlRegions(){
     <div class="hd"><button class="backBtn" data-act="subBack" aria-label="뒤로">←</button><h2>지역 이동 · 재파밍</h2><span class="sp"></span><div class="soulPill">${ART.soul}<b>${fmt(P.souls)}</b></div></div>
     <div class="rgHint">해금한 지역은 <b>어디든 그 시작 층부터</b> 새 등반으로 들어가 장비·계약·룬·영혼석을 다시 모은다. 직업을 고르고 [재파밍]을 누른다.</div>
     <div class="rjChips">${jobs}</div>
+    <div class="startCrRow rgCrRow">${startCrChipHtml('contract')}${startCrChipHtml('rune')}</div>
     <div class="rgList">${cards}</div>
     <p class="dnote" style="text-align:center">지역의 마지막 보스를 쓰러뜨리면 다음 지역이 열린다 · 진행 중인 등반이 있으면 그 슬롯을 버리고 새로 시작한다</p>
   </div>`;
@@ -3966,11 +4014,45 @@ function htmlHelpSheet(){
     <li>자동 전투는 1x / 2x / 3x 배속으로 돌릴 수 있다(기본·시작 배속 3x). 메뉴에서 방 자동 이동·장비 자동 분해·스킬 자동 패스·보스에서 멈춤을 따로 켜고 끌 수 있다(기본: 방·장비·스킬은 직접 고름, 보스도 자동으로 진행).</li>
   </ul></div>`;
 }
+/* ── v5-3 — 등반 시작 화면 계약·룬 미니 선택 시트 (기존 crRow 모양 그대로) ── */
+function startCrSheetHtml(kind){
+  const kn = crName(kind);
+  const all = crList(kind); const store = contractStore(kind);
+  const owned = all.filter(d=>(store.owned[d.id]||0) > 0).sort((a,b)=>DATA.TIER_ORDER.indexOf(a.tier) - DATA.TIER_ORDER.indexOf(b.tier));
+  const curId = startCrChosen(kind);
+  const rows = owned.map(d=>{
+    const lv = store.owned[d.id]||0; const T = DATA.TIERS[d.tier]; const on = curId === d.id;
+    return `<div class="crRow ${on?'on':''}" style="border-color:${on? T.col : T.col+'55'}">
+      <button class="crPick" data-act="startCrChoose" data-kind="${kind}" data-id="${d.id}" aria-label="${d.nm} Lv.${lv} ${on?'선택됨':'선택'}">
+        <span class="crIco" style="color:${T.col};border-color:${T.col}">${kind==='contract'?'◆':'✦'}</span>
+        <span class="crTx"><b style="color:${T.col}">${d.nm} <em class="xLv">Lv.${lv}</em></b><small>${d.lines(lv).join(' · ')}</small></span>
+        <span class="crSt ${on?'on':''}">${on? '선택됨' : '선택'}</span>
+      </button>
+    </div>`;
+  }).join('');
+  const noneOn = !curId;
+  return `<h3><span>${kn} 선택${kind==='contract'? ' (부적)' : ''}</span><span class="sp"></span><button class="closeX" data-act="closeSheet" aria-label="닫기">✕</button></h3>
+    <p class="dnote" style="margin-bottom:6px">등반을 시작하기 전에 ${kn} 1개를 미리 장착한다 · 고른 ${kn}은 다음 등반에도 그대로 기억된다 · 방에서도 바꿀 수 있다</p>
+    <div class="crList">
+      <div class="crRow ${noneOn?'on':''}" style="border-color:${noneOn? '#8c8499' : '#4c4658'}">
+        <button class="crPick" data-act="startCrChoose" data-kind="${kind}" data-id="" aria-label="${kn} 없이 시작${noneOn?' — 선택됨':''}">
+          <span class="crIco" style="color:#9c92aa;border-color:#6c6478">∅</span>
+          <span class="crTx"><b style="color:#c9c0d6">없음</b><small>${kn} 없이 등반 시작</small></span>
+          <span class="crSt ${noneOn?'on':''}">${noneOn? '선택됨' : '선택'}</span>
+        </button>
+      </div>
+      ${rows}
+    </div>
+    ${owned.length? '' : `<p class="dnote" style="text-align:center;padding:10px 0">아직 가진 ${kn}이 없다 — 보스·정예·보물·도박 방 드롭, 실험실 ${kn} 뽑기(◆${CR_DRAW_COST})·확정 강화(◆${CR_UPGRADE_COST})로 해금한다.</p>`}
+    <button class="btn ghost block" data-act="closeSheet" style="margin-top:8px">닫기</button>`;
+}
 function sheetHtml(kind){
   if(kind==='menu') return htmlMenuSheet();
   if(kind==='help') return htmlHelpSheet();
   if(kind==='contract') return crSheetHtml('contract');
   if(kind==='rune') return crSheetHtml('rune');
+  if(kind==='startContract') return startCrSheetHtml('contract');
+  if(kind==='startRune') return startCrSheetHtml('rune');
   return '';
 }
 function openSheet(kind){
@@ -4403,6 +4485,21 @@ const ACT = {
   labUpgrade(d){ doLabUpgrade(d.kind, d.id); },
   contractInfo(){ if(!G.run) return; openSheet('contract'); },
   runeInfo(){ if(!G.run) return; openSheet('rune'); },
+  /* ── v5-3: 등반 시작 화면 계약·룬 미리 선택 ── */
+  startCrPick(d){
+    const kind = d.kind==='rune'? 'rune' : 'contract'; const kn = crName(kind);
+    if(!crOwnedCount(kind)){ toast(`아직 가진 ${kn}이 없다 — 보스·정예·보물·도박 방 또는 실험실 ${kn} 뽑기로 해금`); return; }
+    SFX.click();
+    openSheet(kind==='contract'? 'startContract' : 'startRune');
+  },
+  startCrChoose(d){
+    const kind = d.kind==='rune'? 'rune' : 'contract'; const kn = crName(kind);
+    const id = d.id || null;
+    if(id && !crOwnedLv(kind, id)){ toast(`아직 없는 ${kn}이다`); return; }
+    setStartCr(kind, id); SFX.click();
+    closeSheet(); render();
+    toast(id? `${kn} 선택: ${crDef(kind, id).nm} Lv.${crOwnedLv(kind, id)}` : `${kn} 없이 시작`);
+  },
   /* ── Batch 3: 지역 이동 · 도감 ── */
   goCodex(){ G.subBack = 'title'; G.scr = 'codex'; render(); },
   goRegions(){ G.subBack = 'title'; G.scr = 'regions'; render(); },

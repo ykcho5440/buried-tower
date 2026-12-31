@@ -1555,3 +1555,16 @@ body{background:#030304;}
 /* ═══════════ v4 — 방 태그 1~3개 + 비밀통로 강조 ═══════════ */
 .rcard .rc-tag.sec{border-color:#ffd166;color:#ffe49a;background:rgba(80,55,8,.8);box-shadow:0 0 6px rgba(255,209,102,.55);font-weight:800;}
 .rcard .rc-tags{gap:3px;row-gap:2px;}
+
+/* ═══════════ v5-3 — 등반 시작 화면 계약·룬 미리 선택 칩 (직업 선택 · 지역 재파밍 공용) ═══════════ */
+.startCrRow{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 7px;}
+.startCrRow .xBtn{min-height:44px;padding:3px 6px;}
+.startCrRow .xBtn .xIco{width:26px;height:26px;flex:0 0 26px;font-size:13px;}
+.startCrRow .xBtn.empty.none{border-style:dashed;opacity:.86;}
+.startCrRow .xBtn.empty.none .xTx small{color:#9c92aa;}
+.startCrRow .xBtn .xTx b{font-size:11px;}
+.startCrRow .xBtn .xTx small{font-size:9.5px;}
+.rgCrRow{margin:0 0 6px;}
+/* 시작 전 선택 시트 — 선택된 행은 테두리·배경으로 강조, 터치 44px 이상 */
+#sheet .crRow .crPick{min-height:52px;}
+#sheet .crRow.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(240,194,80,.28);}
