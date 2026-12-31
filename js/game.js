@@ -712,44 +712,102 @@ function isRuleBreak(k){ const d = DATA.UNIQUES.find(x=>x.k===k); return !!(d &&
 function rbListOf(it){ return uniqList(it).filter(u=>isRuleBreak(u.k)); }
 function rbCountOf(it){ return rbListOf(it).length; }
 function rbBuildCount(){ if(!G.run) return 0; let n=0; for(const s of DATA.SLOT_ORDER) n += rbCountOf(G.run.equip[s]); return n; }
+/* ═══════════ v5.13 — 장비 점수: 전 층·스탯 스케일 불변 '% 기여도' 공식 ═══════════
+   구 공식은 근력 1점 = cur.str×0.85(고층 500점+)로 폭주해 방어·치명타·흡혈·고유 효과가 전부 잡템 취급을 받았다.
+   새 공식은 모든 옵션을 '지금 내 스탯 대비 상대 기여도'로 환산해 100% = 1000점(BT_SCORE) 한 저울로 통일한다.
+   → 1층이든 100층이든 스탯·층 스케일이 변해도 같은 옵션의 값어치가 일관되고, 주스탯 +49는 cur 600 기준 약 82점으로 절제된다. */
+const BT_SCORE = 1000;          // 상대 기여 100% = 1000점 (공격·생존·치명타·고유 효과가 모두 같은 저울)
+const BT_W_SURV = 1.0;          // 생존(최대 HP·방어) 가중치 — +20% HP → 약 200점
+const BT_W_CRIT = 1.0;          // 치명타 가중치 — 기대 딜 증가율 그대로
+const BT_W_MAIN = 1.0;          // 직업 주스탯 가중치
+const BT_W_USED = 0.75;         // 장착 스킬이 실제로 쓰는 보조 스탯: 0.75~1.0 (사용 비중에 비례)
+const BT_W_DEAD = 0.2;          // 전혀 안 쓰는 스탯: 0.15~0.25
+const BT_STAT_FLOOR = 20;       // 1층·죽은 스탯의 극소 분모 폭주 방지 (기준 스탯은 최소 20으로 본다)
+/* 장착 스킬 5칸이 실제로 쓰는 스탯 비중 — 위력×(1+0.25(Lv−1))÷(1+쿨다운) 합 */
+function statSkillShare(k){
+  const r = G.run; let sum = 0;
+  if(r && r.skills){
+    for(const s of r.skills){
+      const sk = s && DATA.SKILLS[s.id]; if(!sk || !(sk.pwr > 0) || sk.st !== k) continue;
+      sum += (sk.pwr||0) * (1 + 0.25*((s.lv||1) - 1)) / (1 + (sk.cd||0));
+    }
+  }
+  return sum;
+}
+/* 스탯 가중치 — 직업 주스탯 1.0 · 스킬이 쓰는 보조 스탯 0.75~1.0 · 안 쓰는 스탯 0.2 (전능이면 전부 1.0) */
+function statScoreWeight(k, cur){
+  if(cur && cur.eq && cur.eq.omnipotence) return 1.0;
+  if(k === jobMainStatKey()) return BT_W_MAIN;
+  const sh = statSkillShare(k);
+  if(!(sh > 0)) return BT_W_DEAD;
+  const tot = statSkillShare('str') + statSkillShare('dex') + statSkillShare('int') + statSkillShare('fai');
+  const frac = tot > 0 ? Math.min(1, sh / tot) : 0;
+  return BT_W_USED + (1 - BT_W_USED) * frac;
+}
+function scoreCur(){
+  if(G.run) return totalStats();
+  const j = DATA.JOB_MAP[G.selJob] || DATA.JOBS[0];
+  const st = j.st || {};
+  return {str:st.str||12, dex:st.dex||12, int:st.int||12, fai:st.fai||12, hpMax:j.hp||150, def:j.def||6, crit:5 + (st.dex||12)*0.12};
+}
+/* 방어 — 실제 받는 피해 감소율(상대 개선): 1 − (100+curDef)/(100+curDef+effDef) */
+function defRelGain(effDef, curDef){
+  const c = Math.max(0, curDef||0), e = Math.max(0, effDef||0);
+  if(e <= 0) return 0;
+  return 1 - (100 + c) / (100 + c + e);
+}
+/* 치명타 — 기대 딜 증가율: (치명타% ÷ 100 × 0.8) ÷ (1 + curCrit ÷ 100 × 0.8) */
+function critRelGain(critAdd, curCrit){
+  const add = Math.max(0, critAdd||0);
+  if(add <= 0) return 0;
+  return (add/100 * 0.8) / (1 + Math.max(0, curCrit||0)/100 * 0.8);
+}
+/* 최대 HP — 상대 증가율: (평면 HP + curHpMax × HP% ÷ 100) ÷ max(curHpMax, 100) */
+function hpRelGain(hpAdd, hpPct, curHpMax){
+  const m = Math.max(curHpMax||150, 100);
+  return ((hpAdd||0) + m * ((hpPct||0)/100)) / m;
+}
+/* 고유 효과 — v5.13 재정규화: 같은 1000점 만점 % 저울 (흡혈+ 15% ≈ 225 · 강한 전설 250~400 · 금기 400~600) */
 function uniqScore(u){
   if(!u) return 0;
-  const m = {limitBreak:700, barrier:380, pierce:340, ignoreAgony:260, firstStrike:300, unyielding:360,
-    dragonFlame:320, unholyBlood:300, adversity:260, eyeForEye:280, berserk:420, transcendentHeal:320, undying:450,
-    eternalDark:560, dreadnote:500, omnipotence:520, comboStrike:540, condemn:470, timeRift:520, vampire:460, immortal:480,
-    trueEternalDark:920, oneShotAim:860, warpedTime:820, reapersScythe:840,
-    kingsRoad:520, soulEater:500, revelation:480, keepShield:430, tempest:700, godSpeed:420, majesty:380,
-    dragonGod:400, stormSlash:450, poisonMaster:380, vigorous:560, tsunami:520,
-    hpBoost:820, vitality:520, overhealTrue:640, obsession:560, mirror:540, spiritBody:620,
-    holyRefuge:460, juggernaut:560, burstHeal:480, bloodArmor:480, bloodFlow:600, bloodCurse:480};
-  if(u.k==='lifesteal') return 400 * ((u.v||10)/10);
-  if(u.k==='reflect') return 300 * ((u.v||15)/15);
-  if(u.k==='barrier') return 380 * (u.v||1);
-  return m[u.k]||200;
+  const m = {limitBreak:330, barrier:150, pierce:130, ignoreAgony:100, firstStrike:115, unyielding:140,
+    dragonFlame:120, unholyBlood:115, adversity:100, eyeForEye:110, berserk:170, transcendentHeal:125, undying:175,
+    eternalDark:280, dreadnote:250, omnipotence:260, comboStrike:270, condemn:235, timeRift:260, vampire:230, immortal:240,
+    trueEternalDark:600, oneShotAim:520, warpedTime:500, reapersScythe:510,
+    kingsRoad:260, soulEater:250, revelation:240, keepShield:220, tempest:420, godSpeed:210, majesty:190,
+    dragonGod:200, stormSlash:230, poisonMaster:190, vigorous:380, tsunami:260,
+    hpBoost:400, vitality:260, overhealTrue:330, obsession:280, mirror:270, spiritBody:310,
+    holyRefuge:230, juggernaut:280, burstHeal:240, bloodArmor:240, bloodFlow:300, bloodCurse:240};
+  if(u.k==='lifesteal') return Math.round(150 * ((u.v||10)/10));      // 15% → 225 · 25%(고유) → 375 · 10% → 150
+  if(u.k==='reflect') return Math.round(130 * ((u.v||15)/15));        // 15% → 130 · 35%(고유) → 303
+  if(u.k==='barrier') return 150 * (u.v||1);                          // +1 → 150 · +2(고유) → 300
+  return m[u.k]||90;
 }
-/* %% 부가 옵션(stPct) 점수 환산 — 지금 내 스탯 기준 '같은 양의 평면 스탯'으로 바꾼 뒤 0.4배만 반영(과대평가 방지) */
+/* %% 부가 옵션(stPct) 기여분 — 평면 스탯과 같은 % 저울(기준 cur)로 환산: 그 스탯의 %만큼 늘어나는 상대 기여 */
 function pctScoreParts(it, cur){
-  const q = (it && it.stPct) || {}; const K = 0.4;
+  const q = (it && it.stPct) || {};
   const o = {hp:0, def:0, str:0, dex:0, int:0, fai:0};
-  if(q.hp) o.hp = (q.hp/100) * (cur.hpMax||0) * 0.9 * K;
-  if(q.def) o.def = (q.def/100) * (cur.def||0) * 3.2 * K;
-  if(q.str) o.str = (q.str/100) * cur.str * cur.str * 0.85 * K;
-  if(q.dex) o.dex = (q.dex/100) * cur.dex * cur.dex * 0.65 * K;
-  if(q.int) o.int = (q.int/100) * cur.int * cur.int * 0.85 * K;
-  if(q.fai) o.fai = (q.fai/100) * cur.fai * cur.fai * 0.85 * K;
+  if(q.hp) o.hp = hpRelGain(0, q.hp, cur.hpMax) * BT_SCORE * BT_W_SURV;
+  if(q.def) o.def = defRelGain(Math.max(0, cur.def||0) * (q.def/100), cur.def) * BT_SCORE * BT_W_SURV;
+  for(const k of ['str','dex','int','fai']) if(q[k]) o[k] = (q[k]/100) * BT_SCORE * statScoreWeight(k, cur);
+  return o;
+}
+/* 평면 스탯 기여분 — 같은 % 저울(기준 cur) */
+function flatScoreParts(it, cur){
+  const s = (it && it.st) || {};
+  const o = {hp:0, def:0, str:0, dex:0, int:0, fai:0, crit:0};
+  if(s.hp) o.hp = hpRelGain(s.hp, 0, cur.hpMax) * BT_SCORE * BT_W_SURV;
+  if(s.def) o.def = defRelGain(s.def, cur.def) * BT_SCORE * BT_W_SURV;
+  for(const k of ['str','dex','int','fai']) if(s[k]) o[k] = (s[k] / Math.max(cur[k]||0, BT_STAT_FLOOR)) * BT_SCORE * statScoreWeight(k, cur);
+  if(s.crit) o.crit = critRelGain(s.crit, cur.crit) * BT_SCORE * BT_W_CRIT;
   return o;
 }
 function itemScore(it){
   if(!it) return 0;
-  const s = it.st||{};
-  const cur = G.run ? totalStats() : {str:12, dex:12, int:12, fai:12, hpMax:150, def:6};
-  let sc = (s.hp||0)*0.9 + (s.def||0)*3.2;
-  sc += (s.str||0)*cur.str*0.85 + (s.dex||0)*cur.dex*0.65 + (s.int||0)*cur.int*0.85 + (s.fai||0)*cur.fai*0.85;
-  sc += (s.crit||0)*12;
-  const pp = pctScoreParts(it, cur);
-  sc += pp.hp + pp.def + pp.str + pp.dex + pp.int + pp.fai;
-  for(const u of uniqList(it)) sc += uniqScore(u);
-  return Math.round(sc);
+  const p = itemScoreParts(it);
+  let sc = p.uqC; for(const k in p.w) sc += p.w[k];
+  /* 소수 2자리 유지 — 고층에서 소량 업그레이드(근력 +20→+40) 비교 정밀도 확보. 화면 표시는 fmt()가 정수로 반올림 */
+  return Math.round(sc * 100) / 100;
 }
 /* v5-11 — 장비 점수는 생성 당시(it.score)에 얼어붙은 값이 아니라 항상 지금 내 totalStats() 기준으로 실시간 계산한다 */
 function liveScore(it){ return it ? itemScore(it) : 0; }
@@ -3047,7 +3105,7 @@ function itemDetailHtml(it, opts){
     <div class="detailSec"><h4>스탯 기여</h4><div class="dstat">${rows || '<div class="dnote">옵션 없음</div>'}${cmpLine}</div></div>
     ${uniqHtml2}
     <div class="detailSec"><h4>분해</h4><div class="dstat"><div class="dstatRow"><span>분해 시 영혼석</span><b>+${fmt(dis)} ◆</b><em>유지·분해를 고르면 획득</em></div></div></div>
-    <p class="dnote">근력·기량·지능·신앙은 스킬 위력에 비례한다. 장비 점수는 현재 스탯 기준 환산 점수다.</p>
+    <p class="dnote">근력·기량·지능·신앙은 스킬 위력에 비례한다. 장비 점수는 현재 스탯 대비 상대 기여도(100% = 1,000점) 환산 점수다.</p>
     <button class="btn block" data-act="closeSheet">닫기</button>
   </div>`;
 }
@@ -4085,17 +4143,16 @@ function showLoot(item, src){
   if(canAuto() && !P.autoCfg.stopLoot) scheduleAutoChoice(autoLoot);
 }
 /* ── 장비 점수 구성 요소 — 판정 이유 한 줄 설명용 ── */
-function itemScoreParts(it){
-  const s = it.st||{};
-  const cur = G.run ? totalStats() : {str:12, dex:12, int:12, fai:12, hpMax:150, def:6};
-  const pp = pctScoreParts(it, cur);
-  const w = {hp:(s.hp||0)*0.9 + pp.hp, def:(s.def||0)*3.2 + pp.def, str:(s.str||0)*cur.str*0.85 + pp.str, dex:(s.dex||0)*cur.dex*0.65 + pp.dex,
-             int:(s.int||0)*cur.int*0.85 + pp.int, fai:(s.fai||0)*cur.fai*0.85 + pp.fai, crit:(s.crit||0)*12};
+function itemScoreParts(it, curOv){
+  /* v5.13 — 단일 진실 소스: 평면(flatScoreParts) + % 옵션(pctScoreParts) + 고유 효과(uniqScore). 전부 같은 % 저울 */
+  const cur = curOv || scoreCur();
+  const f = flatScoreParts(it, cur), p = pctScoreParts(it, cur);
+  const w = {}; for(const k in f) w[k] = f[k] + (p[k]||0);
   const uq = uniqList(it);
-  return {w, uqC: uq.reduce((a,u)=>a+uniqScore(u),0), uqN: uq.length};
+  return {w, uqC: uq.reduce((a,u)=>a+uniqScore(u),0), uqN: uq.length, cur};
 }
 function jobMainStatKey(){
-  const j = DATA.JOB_MAP[G.run? G.run.job : 'warrior'] || DATA.JOBS[0];
+  const j = DATA.JOB_MAP[G.run? G.run.job : (G.selJob || 'warrior')] || DATA.JOBS[0];
   const ks = ['str','dex','int','fai']; let best = ks[0];
   for(const k of ks) if((j.st[k]||0) > (j.st[best]||0)) best = k;
   return best;
@@ -4705,6 +4762,7 @@ function htmlHelpSheet(){
   <div class="helpSec"><h4>등급 — 스킬·장비 공통 5단계 (별 5개 만점)</h4><ul>
     <li><b style="color:#9aa0a6">일반 ★☆☆☆☆</b> → <b style="color:#4da6ff">희귀 ★★☆☆☆</b> → <b style="color:#b66dff">영웅 ★★★☆☆</b> → <b style="color:#ffca42">전설 ★★★★☆</b> → <b style="color:#ff4d6d">고유 ★★★★★</b></li>
     <li><b>스킬 등급</b>은 기준 영웅(주스탯 30·15층)에서의 턴당 기대 점수와 고유 효과로 매긴다. 스킬 선택 화면은 <b>지금 내 스탯 기준 종합 점수</b>로 새 스킬과 고친 칸을 비교해 <b>▲ 새 스킬이 더 좋아요 / ≒ 취향 차이 / ▼ 기존 유지 추천</b>을 바로 알려준다.</li>
+    <li><b>장비 점수</b> — 지금 내 스탯 대비 각 옵션의 <b>상대 기여도</b>(100% = 1,000점)다. 공격 스탯은 직업 주스탯 1.0 · 장착 스킬이 쓰는 보조 스탯 0.75~1.0 · 안 쓰는 스탯 0.2 가중, 방어는 받는 피해 감소율, 치명타는 기대 딜 증가율, 최대 HP는 늘어난 비율, 고유 효과(흡혈+·방벽·금기 등)도 같은 저울로 환산한다 — 1층이든 100층이든 주스탯 몇 점이 방어·치명타·흡혈을 압도하지 않는다.</li>
     <li><b>고유 장비(★★★★★)</b> — 전설 위의 최상위 등급. 전설보다 기본 스탯이 약 +40% 높고, <b>고유 능력 2종</b>이 붙는다. 10층 단위 <b>보스</b>(10층 14%·20층 18%·30층 22%…), <b>재앙</b>(10%), <b>15층+ 정예</b>(5%~)에서만 드물게 나온다(일반 전투에서는 안 나온다). 분해 시 영혼석 260+. <b>60% 확률로 원작 '전설의 무구' 155종</b>(무기 54·투구 10·방어구 45·장갑 11·장신구 35) 중 하나의 이름과 대표 패시브가 붙는다.</li>
     <li>등급마다 색·별이 같다: 회색/파랑/보라/금색/진홍·황금 이중 광택.</li>
   </ul></div>
