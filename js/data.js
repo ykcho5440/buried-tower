@@ -317,6 +317,7 @@ DATA.KEYWORDS = {
   '부정한 피': {col:'#ff9a4d', desc:'중독 피해를 받는 대신 그만큼 HP를 회복한다.'},
   '역경': {col:'#ff9a4d', desc:'HP가 낮을수록 스킬 쿨타임이 빨리 돈다 — 50% 이하 매 턴 −1 · 25% 이하 −2.'},
   '눈에는 눈': {col:'#ff9a4d', desc:'적에게 피격되면 확률로 주력 스탯 반격을 날린다.'},
+  '반격': {col:'#ff9a4d', desc:'적에게 피격되면 확률로 주력 스탯 반격을 날린다. 눈에는 눈과 같은 방식.'},
   '광전사': {col:'#ff9a4d', desc:'주는 피해가 2배, 받는 피해도 2배가 된다.'},
   '초월 치유': {col:'#ff9a4d', desc:'HP를 넘치게 회복하면 넘친 양이 보호막으로 전환된다.'},
   '불사': {col:'#ff9a4d', desc:'전투당 1회, 치명상을 HP 1로 버틴 뒤 최대 HP 20%를 되찾는다.'},
@@ -373,7 +374,7 @@ DATA.nextRegion = function(id){
   return (i>=0 && i+1 < DATA.REGIONS.length)? DATA.REGIONS[i+1] : null;
 };
 
-/* 계약(부적) 12종 — C~U 등급, 계정 공용 해금(Lv.1~3) 후 등반에 1개 장착 */
+/* 계약(부적) 20종 — C~U 등급, 계정 공용 해금(Lv.1~3) 후 등반에 1개 장착 */
 DATA.CR_MAX = 3;
 DATA.CONTRACTS = [
   {id:'greed',   nm:'탐욕의 부적', tier:'C', desc:'황금에 굶주린 자의 부적. 영혼석이 더 많이 모인다.',
@@ -401,10 +402,35 @@ DATA.CONTRACTS = [
   {id:'eternal', nm:'영겁의 맹세', tier:'U', desc:'영원을 건 맹세 — 힘도 신체도 죽음을 모른다.',
    fx:lv=>({hpPct:0.20+0.05*lv, barrier:lv+1, lifesteal:0.05+0.02*lv, dmgUp:0.05+0.03*lv}),
    lines:lv=>[`최대 HP +${Math.round((0.20+0.05*lv)*100)}%`, `방벽 +${lv+1}`, `흡혈 ${Math.round((0.05+0.02*lv)*100)}%`, `주는 피해 +${Math.round((0.05+0.03*lv)*100)}%`]},
+  /* ── v5-4 신규 계약 8종 ── */
+  {id:'thirst',   nm:'피의 갈증', tier:'B', desc:'목은 마르지 않는다. 흘린 피가 마실 것이 된다.',
+   fx:lv=>({lifesteal:0.04+0.02*lv, dmgTaken:0.10}),
+   lines:lv=>[`흡혈 ${Math.round((0.04+0.02*lv)*100)}%`, '받는 피해 +10%']},
+  {id:'goldpact', nm:'황금의 맹약', tier:'B', desc:'영혼석에 손을 얹고 맹세했다. 값은 빛으로 돌아온다.',
+   fx:lv=>({soulPct:0.20+0.10*lv, dropBonus:0.15}),
+   lines:lv=>[`영혼석 획득 +${Math.round((0.20+0.10*lv)*100)}%`, '장비 드롭 확률 +15%p']},
+  {id:'solitude', nm:'고독의 맹세', tier:'A', desc:'아무에게도 기대지 않기로 했다. 대신 칼은 더 무거워졌다.',
+   fx:lv=>({dmgUp:0.12+0.06*lv, barrier:1, hpPct:-0.10}),
+   lines:lv=>[`주는 피해 +${Math.round((0.12+0.06*lv)*100)}%`, '방벽 +1', '최대 HP −10%']},
+  {id:'resolve',  nm:'불굴의 성약', tier:'A', desc:'한 번은 넘어져도 다시 일어선다는 맹세.',
+   fx:lv=>({unyielding:1, dmgRed:0.05+0.03*lv}),
+   lines:lv=>['전투당 1회 치명상 생존(불굴)', `받는 피해 −${Math.round((0.05+0.03*lv)*100)}%`]},
+  {id:'serpent',  nm:'독사의 서약', tier:'A', desc:'혀끝에 독을 품고 거짓 맹세를 썼다.',
+   fx:lv=>({poisonOnHit:1+lv, unholyBlood:true}),
+   lines:lv=>[`공격 시 중독 부여(${1+lv}턴)`, '중독 피해 흡수(부정한 피)']},
+  {id:'alpha',    nm:'선제의 계약', tier:'S', desc:'먼저 칼을 뽑은 자에게 맹세가 깃든다.',
+   fx:lv=>({firstStrike:true, crit:5+3*lv}),
+   lines:lv=>['전투 시작 시 주력기 1회 선제 발동', `치명타 +${5+3*lv}%`]},
+  {id:'chronos',  nm:'시간의 서약', tier:'S', desc:'모래시계의 목을 비틀었다. 모래는 두 손으로 받아낸다.',
+   fx:lv=>({cdCut:1, shieldPct:0.06+0.04*lv}),
+   lines:lv=>['모든 스킬 쿨다운 −1', `전투 시작 보호막 최대 HP ${Math.round((0.06+0.04*lv)*100)}%`]},
+  {id:'chaos',    nm:'혼돈의 왕관', tier:'U', desc:'쓴 자의 머리에 왕관이 얹히고, 세계의 규칙이 비틀린다.',
+   fx:lv=>({cdCut:1, combo:Math.round((0.20+0.075*(lv-1))*100)/100, dmgUp:0.08+0.04*lv, firstStrike:true}),
+   lines:lv=>['모든 스킬 쿨다운 −1', `공격 스킬 ${Math.round((0.20+0.075*(lv-1))*100)}% 연격`, `주는 피해 +${Math.round((0.08+0.04*lv)*100)}%`, '전투 시작 시 주력기 1회 선제 발동']},
 ];
 DATA.CONTRACT_MAP = Object.fromEntries(DATA.CONTRACTS.map(c=>[c.id,c]));
 
-/* 스킬 룬 10종 — C~U 등급, 계정 공용 해금(Lv.1~3) 후 등반에 1개 장착 */
+/* 스킬 룬 18종 — C~U 등급, 계정 공용 해금(Lv.1~3) 후 등반에 1개 장착 */
 DATA.RUNES = [
   {id:'pierce', nm:'관통의 룬', tier:'C', desc:'모든 공격이 적의 방어를 일부 무시한다.',
    fx:lv=>({defIgnore:0.15+0.05*lv}), lines:lv=>[`적 방어 ${Math.round((0.15+0.05*lv)*100)}% 무시`]},
@@ -427,6 +453,24 @@ DATA.RUNES = [
   {id:'abyss',  nm:'탑의 룬', tier:'U', desc:'탑의 심연에서 빚어진 최상위 룬.',
    fx:lv=>({dmgUp:0.15+0.07*lv, cdCut:1, defIgnore:0.25, lifesteal:0.03+0.02*lv}),
    lines:lv=>[`스킬 위력 +${Math.round((0.15+0.07*lv)*100)}%`, '모든 스킬 쿨타임 −1', '적 방어 25% 무시', `흡혈 ${Math.round((0.03+0.02*lv)*100)}%`]},
+  /* ── v5-4 신규 룬 8종 ── */
+  {id:'aegis',   nm:'방벽의 룬', tier:'C', desc:'막아낸다는 것은 가장 오래된 주문이다.',
+   fx:lv=>({barrier: lv>=3? 2 : 1}), lines:lv=>[`전투 시작 방벽 +${lv>=3? 2 : 1}`]},
+  {id:'ironhide', nm:'철갑의 룬', tier:'C', desc:'피부 아래로 강철이 자라난다.',
+   fx:lv=>({dmgRed:0.03+0.03*lv}), lines:lv=>[`받는 피해 −${Math.round((0.03+0.03*lv)*100)}%`]},
+  {id:'venomfang', nm:'독니의 룬', tier:'B', desc:'베일 때마다 이빨 자국에 독이 스민다.',
+   fx:lv=>({poisonOnHit:lv}), lines:lv=>[`공격 적중 시 중독 ${lv}중첩 부여`]},
+  {id:'hemorrhage', nm:'출혈의 룬', tier:'B', desc:'칼날이 지나간 자리에서 피가 멈추지 않는다.',
+   fx:lv=>({bleedOnHit:lv}), lines:lv=>[`공격 적중 시 출혈 ${lv}중첩 부여`]},
+  {id:'comeback', nm:'역전의 룬', tier:'A', desc:'벼랑 끝에서 손은 더 정확해진다.',
+   fx:lv=>({lowHpDmgUp:0.15+0.10*lv}), lines:lv=>[`HP 50% 이하일 때 주는 피해 +${Math.round((0.15+0.10*lv)*100)}%`]},
+  {id:'executioner', nm:'처형의 룬', tier:'A', desc:'상처 입은 목을 노린다.',
+   fx:lv=>({execDmgUp:[0.35, 0.475, 0.60][Math.min(2, lv-1)]}), lines:lv=>[`적 HP 35% 이하일 때 주는 피해 +${Math.round([0.35, 0.475, 0.60][Math.min(2, lv-1)]*100)}%`]},
+  {id:'retaliate', nm:'반격의 룬', tier:'S', desc:'맞은 자리는 정확히 기억한다.',
+   fx:lv=>({counter:0.15+0.10*lv}), lines:lv=>[`피격 시 ${Math.round((0.15+0.10*lv)*100)}% 확률로 반격`]},
+  {id:'abyssfury', nm:'심연의 폭주', tier:'U', desc:'탑 밑바닥의 무언가가 나를 대신해 팔을 휘두른다.',
+   fx:lv=>({defIgnore:0.45, crit:10+5*lv, combo:Math.round((0.25+0.075*(lv-1))*100)/100}),
+   lines:lv=>['적 방어 45% 무시', `치명타 +${10+5*lv}%`, `공격 스킬 ${Math.round((0.25+0.075*(lv-1))*100)}% 연격`]},
 ];
 DATA.RUNE_MAP = Object.fromEntries(DATA.RUNES.map(r=>[r.id,r]));
 

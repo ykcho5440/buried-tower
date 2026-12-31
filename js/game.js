@@ -218,7 +218,8 @@ function labBonus(){
   return o;
 }
 /* ─────────── Batch 3 — 계약·룬·지역·도감 헬퍼 ─────────── */
-function emptyCB(){ return {hpPct:0, crit:0, barrier:0, dmgRed:0, lifesteal:0, dmgUp:0, dmgTaken:0, soulPct:0, dropBonus:0, firstStrike:false, ignoreAgony:false, unyielding:0, shieldPct:0}; }
+function emptyCB(){ return {hpPct:0, crit:0, barrier:0, dmgRed:0, lifesteal:0, dmgUp:0, dmgTaken:0, soulPct:0, dropBonus:0, firstStrike:false, ignoreAgony:false, unyielding:0, shieldPct:0,
+  cdCut:0, combo:0, poisonOnHit:0, bleedOnHit:0, unholyBlood:false}; }
 function contractFx(contractId){
   const o = emptyCB();
   if(!contractId) return o;
@@ -231,7 +232,8 @@ function contractFx(contractId){
 function contractBonus(){ return (G.run && G.run.contract)? contractFx(G.run.contract) : emptyCB(); }
 function contractHpPct(id){ return id? contractFx(id).hpPct : 0; }
 function runeFx(runeId){
-  const o = {dmgUp:0, cdCut:0, crit:0, defIgnore:0, lifesteal:0, chain:0, shieldPct:0, flamePct:0};
+  const o = {dmgUp:0, cdCut:0, crit:0, defIgnore:0, lifesteal:0, chain:0, shieldPct:0, flamePct:0,
+    barrier:0, dmgRed:0, poisonOnHit:0, bleedOnHit:0, lowHpDmgUp:0, execDmgUp:0, counter:0, combo:0};
   if(!runeId) return o;
   const def = DATA.RUNE_MAP[runeId]; if(!def) return o;
   const lv = P.runes.owned[runeId]||0; if(!lv) return o;
@@ -360,7 +362,7 @@ function totalStats(ov){
   if(pc.hp) s.hpMax *= 1 + pc.hp/100;
   s.hpMax = Math.round(s.hpMax * (1 + lab.hpPct + (cb.hpPct||0)));
   const cap = capTier(lab.limitBreak || eq.limitBreak, r.floor, r.lv).cap;
-  s.hpMax = Math.min(s.hpMax, cap);
+  s.hpMax = Math.max(1, Math.min(s.hpMax, cap));   // 고독의 맹세(최대 HP −10%) 같은 음수 보정에도 1 미만으로 내려가지 않는다
   s.def = Math.round(s.def);
   s.crit = r1(s.crit + (cb.crit||0) + (rb.crit||0) + (r.critBonus||0));
   s.lab = lab; s.eq = eq; s.cap = cap; s.cb = cb; s.rb = rb; s.pct = pc;
@@ -1009,7 +1011,7 @@ function startBattle(room, enemyDef){
   const b = {
     room, tags, mods, e,
     stats: st, hpMax: st.hpMax, hp: r.hp,
-    shield: 0, barrier: (st.eq.barrier||0) + (st.lab.barrier||0) + (cb.barrier||0) + (st.eq.dreadnote?1:0),
+    shield: 0, barrier: (st.eq.barrier||0) + (st.lab.barrier||0) + (cb.barrier||0) + (st.eq.dreadnote?1:0) + (rb.barrier||0),
     status: {poison:0, bleed:0, petrify:0, stun:0},
     buffs: {atkUp:0, atkUpT:0, reflect:0, reflectT:0, evade:0, evadeT:0, critAdd:0, critAddT:0, trackT:0, atkDown:0, atkDownT:0},
     turn: 1, phase: 'player', busy: false, freeLeft: 2, over: false, deadHandled: false,
@@ -1018,10 +1020,10 @@ function startBattle(room, enemyDef){
     pierce: !!st.eq.pierce,
     lifesteal: (st.eq.lifesteal||0) + (st.lab.lifesteal||0) + (cb.lifesteal||0) + (rb.lifesteal||0) + (st.eq.vampire?0.30:0),
     reflectBase: (st.eq.reflect||0) + (st.lab.reflect||0),
-    dmgRed: (st.lab.dmgRed||0) + (cb.dmgRed||0),
+    dmgRed: (st.lab.dmgRed||0) + (cb.dmgRed||0) + (rb.dmgRed||0),
     unyielding: (st.eq.unyielding? 1 : 0) + (cb.unyielding||0),
     dragonFlame: st.eq.dragonFlame||0,
-    unholyBlood: !!st.eq.unholyBlood,
+    unholyBlood: !!(st.eq.unholyBlood || cb.unholyBlood),
     adversity: st.eq.adversity||0,
     eyeForEye: st.eq.eyeForEye||0,
     berserk: !!st.eq.berserk,
@@ -1030,10 +1032,13 @@ function startBattle(room, enemyDef){
     /* Batch 3 — 계약·룬 전투 보정 */
     contract: G.run.contract||null, rune: G.run.rune||null,
     dmgUp: (cb.dmgUp||0) + (rb.dmgUp||0) + (st.eq.eternalDark?0.2:0), dmgTaken: cb.dmgTaken||0,
-    defIgnore: rb.defIgnore||0, cdCut: (rb.cdCut||0) + (st.eq.timeRift?1:0),
+    defIgnore: rb.defIgnore||0, cdCut: (rb.cdCut||0) + (cb.cdCut||0) + (st.eq.timeRift?1:0),
+    /* v5-4 신규 계약·룬 전투 보정 */
+    poisonOnHit: (cb.poisonOnHit||0) + (rb.poisonOnHit||0), bleedOnHit: (cb.bleedOnHit||0) + (rb.bleedOnHit||0),
+    lowHpDmgUp: rb.lowHpDmgUp||0, execDmgUp: rb.execDmgUp||0, counter: Math.round((rb.counter||0)*100),
     /* 룰 파괴 옵션 */
     eternalDark: !!st.eq.eternalDark, dreadnote: !!st.eq.dreadnote, omnipotence: !!st.eq.omnipotence,
-    comboStrike: st.eq.comboStrike||0, condemn: !!st.eq.condemn, timeRift: !!st.eq.timeRift,
+    comboStrike: (st.eq.comboStrike||0) + Math.round(((cb.combo||0) + (rb.combo||0))*100), condemn: !!st.eq.condemn, timeRift: !!st.eq.timeRift,
     vampire: !!st.eq.vampire, immortal: st.eq.immortal||0, immortalRageT: 0,
     chain: rb.chain||0, runeWard: rb.shieldPct||0, flamePct: rb.flamePct||0,
     soulPct: cb.soulPct||0, dropBonus: cb.dropBonus||0,
@@ -1193,6 +1198,8 @@ function calcPlayerHit(sk, s, pierce){
   if(pierce) def *= 0.5;
   let dmg = base * 100/(100 + Math.max(0, def));
   if(f.execute){ dmg *= 1 + (1 - e.hp/Math.max(1,e.hpMax))*0.8; }
+  if(b.lowHpDmgUp>0 && b.hp <= b.hpMax*0.5) dmg *= 1 + b.lowHpDmgUp;   // 역전의 룬 — HP 50% 이하
+  if(b.execDmgUp>0 && e.hp <= e.hpMax*0.35) dmg *= 1 + b.execDmgUp;    // 처형의 룬 — 적 HP 35% 이하
   dmg = Math.max(1, Math.round(dmg));
   const cap = capNow(b).cap;                    // 한계돌파 단계 — 9,999 → 99,999 → 999,999 → 9,999,999
   if(b.berserk) dmg *= 2;                       // 광전사 — 주는 피해 ×2
@@ -1339,6 +1346,8 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
         }
         if(f.poison){ e.status.poison += f.poison; fxNum('중독 +'+f.poison, 'poison', 'foe', rint(-10,10), 14); }
         if(f.bleed){ e.status.bleed += f.bleed; fxNum('출혈 +'+f.bleed, 'poison', 'foe', rint(-10,10), 14); }
+        if(b.poisonOnHit){ e.status.poison += b.poisonOnHit; fxNum('중독 +'+b.poisonOnHit, 'poison', 'foe', rint(-10,10), 14); }
+        if(b.bleedOnHit){ e.status.bleed += b.bleedOnHit; fxNum('출혈 +'+b.bleedOnHit, 'poison', 'foe', rint(-10,10), 14); }
         if(f.petrify){ e.status.petrify += f.petrify; fxNum('석화 +'+f.petrify, 'poison', 'foe', rint(-10,10), 14); }
         if(f.stun && Math.random() < f.stun){ e.status.stun = Math.max(e.status.stun, 1); fxNum('기절!', 'block', 'foe', 0, -6); blog(`${b.dark?'???':e.nm} 기절!`, 'sys'); }
       }
@@ -1649,6 +1658,17 @@ function enemyStrike(mv){
       updateBattleHud();
       if(e.hp<=0){ onEnemyDead(); return true; }
     }
+    // 반격의 룬 — 피격 시 확률로 반격 (눈에는 눈과 같은 방식, 방어 무시는 룬 defIgnore 반영)
+    if(b.counter>0 && e.hp>0 && !b.over && Math.random()*100 < b.counter){
+      const stp = b.stats; const atkStat = Math.max(stp.str, stp.dex, stp.int, stp.fai);
+      let cdef = e.def * (e.status.defDownT>0? (1 - e.status.defDown) : 1);
+      if(b.defIgnore>0) cdef *= (1 - b.defIgnore);
+      const cd = Math.max(1, Math.round(atkStat * 0.8 * 100/(100 + Math.max(0, cdef))));
+      e.hp = Math.max(0, e.hp - cd);
+      fxNum('반격 '+cd, 'crit', 'foe', 0, 12); blog(`반격의 룬 — 반격! ${cd} 피해`, 'crit');
+      updateBattleHud();
+      if(e.hp<=0){ onEnemyDead(); return true; }
+    }
   }
   updateBattleHud();
   return false;
@@ -1822,7 +1842,7 @@ function crGrant(kind, id, opts){
   else { res={def, lv:cur, isNew:false, maxed:true}; }
   saveCrStore(kind);
   markSeen('cr', crKeyPrefix(kind)+def.id);
-  if(G.run && !res.maxed && !opts.noEquip){
+  if(G.run && !opts.noEquip){   // v5-4 — Lv.3/3 최대 강화 중복이라도 슬롯이 비어 있으면 자동 장착
     if(kind==='contract' && !G.run.contract){ G.run.contract=def.id; saveRun(); res.autoEq=true; }
     if(kind==='rune' && !G.run.rune){ G.run.rune=def.id; saveRun(); res.autoEq=true; }
   }
@@ -1830,7 +1850,7 @@ function crGrant(kind, id, opts){
 }
 function crResText(kind, res){
   const k = crName(kind);
-  if(res.maxed) return `${k} ${res.def.nm} 최대 강화(Lv.${DATA.CR_MAX}) — 이미 보유 중`;
+  if(res.maxed) return `${k} ${res.def.nm} 최대 강화(Lv.${DATA.CR_MAX}) — 이미 보유 중${res.autoEq? ' (자동 장착)':''}`;
   if(res.isNew) return `새 ${k}: ${res.def.nm}${res.autoEq? ' (자동 장착)':''}`;
   return `${k} 강화: ${res.def.nm} Lv.${res.lv}${res.autoEq? ' (자동 장착)':''}`;
 }
@@ -1840,6 +1860,7 @@ function equipCr(kind, id){
   const key = kind==='contract'? 'contract' : 'rune';
   if(G.run[key] === id){ G.run[key] = null; toast(crName(kind)+' 해제'); }
   else { G.run[key] = id; toast(crName(kind)+' 장착: '+crDef(kind, id).nm); }
+  const st = totalStats(); if(G.run.hp > st.hpMax) G.run.hp = st.hpMax;   // 최대 HP −10% 계약 장착 시 현재 HP도 즉시 맞춘다
   saveRun(); return true;
 }
 /* 보스·정예·보물·도박 방 드롭 — 획득 결과 화면 */
@@ -1850,7 +1871,7 @@ function dropContractOrRune(src){
   const T = DATA.TIERS[res.def.tier];
   const lines = [
     [crName(kind), `${res.def.nm} · ${T.nm} ${T.star}`],
-    ['상태', res.maxed? `최대 강화(Lv.${DATA.CR_MAX}) — 이미 보유 중` : (res.isNew? `새로 해금 · Lv.1${res.autoEq? ' (자동 장착)':''}` : `Lv.${res.lv}로 강화${res.autoEq? ' (자동 장착)':''}`)],
+    ['상태', res.maxed? `최대 강화(Lv.${DATA.CR_MAX}) — 이미 보유 중${res.autoEq? ' (자동 장착)':''}` : (res.isNew? `새로 해금 · Lv.1${res.autoEq? ' (자동 장착)':''}` : `Lv.${res.lv}로 강화${res.autoEq? ' (자동 장착)':''}`)],
   ];
   for(const ln of res.def.lines(res.lv)) lines.push(['효과', ln]);
   G.event = {kind:'cr', title: kind==='contract'? '계약 획득' : '룬 획득', lines, next: runQueue};
@@ -3237,6 +3258,9 @@ function statusHtml(side){
     if(b.unyielding>0) out += kwChip(`불굴 ${b.unyielding}`, '불굴', 'stChip gold');
     if(b.dragonFlame>0) out += kwChip('용의 화염', '용의 화염', 'stChip pw');
     if(b.unholyBlood) out += kwChip('부정한 피', '부정한 피', 'stChip pw');
+    if(b.poisonOnHit>0) out += kwChip(`독 부여 ${b.poisonOnHit}`, '중독', 'stChip gr');
+    if(b.bleedOnHit>0) out += kwChip(`출혈 부여 ${b.bleedOnHit}`, '출혈', 'stChip bad');
+    if(b.counter>0) out += kwChip(`반격 ${b.counter}%`, '반격', 'stChip good');
     if(b.adversity>0) out += kwChip('역경', '역경', 'stChip pw');
     if(b.eyeForEye>0) out += kwChip(`눈에는 눈 ${b.eyeForEye}%`, '눈에는 눈', 'stChip pw');
     if(b.berserk) out += kwChip('광전사', '광전사', 'stChip pw');
@@ -4476,6 +4500,9 @@ const ACT = {
     if(!G.run){ toast('등반 중에 장착할 수 있다'); return; }
     if(!crOwnedLv(kind, id)){ toast('아직 없는 '+crName(kind)+'다'); return; }
     equipCr(kind, id); SFX.click();
+    /* v5-4 — 방/실험실에서 장착·해제한 계약·룬을 다음 등반 시작 선택에도 반영(bt_start_cr_v1) */
+    const key = kind==='contract'? 'contract' : 'rune';
+    setStartCr(kind, G.run[key] || null);
     if(G.scr === 'lab'){ render(); return; }
     render();
     if(G.isDetail) openSheet(kind);
