@@ -294,13 +294,20 @@ function uniqList(it){
 function equipUniq(){
   const u = {limitBreak:false, lifesteal:0, reflect:0, barrier:0, pierce:false, ignoreAgony:false, firstStrike:false, unyielding:false,
     dragonFlame:0, unholyBlood:false, adversity:0, eyeForEye:0, berserk:false, transcendentHeal:false, undying:0,
-    eternalDark:false, dreadnote:false, omnipotence:false, comboStrike:0, condemn:false, timeRift:false, vampire:false, immortal:0};
+    eternalDark:false, dreadnote:false, omnipotence:false, comboStrike:0, condemn:false, timeRift:false, vampire:false, immortal:0,
+    /* v5-5 금기 4종 + 원작 '전설의 무구' 12종 */
+    trueEternalDark:false, oneShotAim:false, warpedTime:false, reapersScythe:false,
+    kingsRoad:false, soulEater:false, revelation:false, keepShield:false, tempest:false, godSpeed:false,
+    majesty:false, dragonGod:false, stormSlash:false, poisonMaster:false, vigorous:false, tsunami:false};
   if(!G.run) return u;
   const qs = [];
   for(const slot of ['weapon','armor','acc']){
     const it = G.run.equip[slot]; if(!it) continue;
     for(const q of uniqList(it)) qs.push(q);
   }
+  /* 진·영원의 어둠 — 영구 흡수한 고유 능력도 장착 장비와 똑같이 겹쳐서 작동한다 */
+  const absorbed = absorbedList();
+  for(const q of absorbed) qs.push(q);
   const hasED = qs.some(q=>q.k==='eternalDark');   // 영원의 어둠 — 다른 고유 효과 2배 각인
   for(const q of qs){
     const mul = (hasED && q.k!=='eternalDark') ? 2 : 1;
@@ -327,10 +334,57 @@ function equipUniq(){
     else if(q.k==='timeRift') u.timeRift = true;
     else if(q.k==='vampire') u.vampire = true;
     else if(q.k==='immortal') u.immortal += 1;
+    else if(q.k==='trueEternalDark') u.trueEternalDark = true;
+    else if(q.k==='oneShotAim') u.oneShotAim = true;
+    else if(q.k==='warpedTime') u.warpedTime = true;
+    else if(q.k==='reapersScythe') u.reapersScythe = true;
+    else if(q.k==='kingsRoad') u.kingsRoad = true;
+    else if(q.k==='soulEater') u.soulEater = true;
+    else if(q.k==='revelation') u.revelation = true;
+    else if(q.k==='keepShield') u.keepShield = true;
+    else if(q.k==='tempest') u.tempest = true;
+    else if(q.k==='godSpeed') u.godSpeed = true;
+    else if(q.k==='majesty') u.majesty = true;
+    else if(q.k==='dragonGod') u.dragonGod = true;
+    else if(q.k==='stormSlash') u.stormSlash = true;
+    else if(q.k==='poisonMaster') u.poisonMaster = true;
+    else if(q.k==='vigorous') u.vigorous = true;
+    else if(q.k==='tsunami') u.tsunami = true;
   }
   if(hasED) u.eternalDark = true;
   return u;
 }
+/* ── 진·영원의 어둠: 영구 흡수 저장소 ──
+   G.run.absorbed 에 고유 능력({k, nm, desc, v, from})을 키 기준으로 한 번만 저장한다(최대 24종).
+   같은 키가 또 들어오면 값(v)만 높은 쪽으로 갱신해 무한 중첩/중복을 막는다. */
+const ABSORB_MAX = 24;
+function absorbedList(){
+  if(!G.run) return [];
+  if(!Array.isArray(G.run.absorbed)) G.run.absorbed = [];
+  return G.run.absorbed;
+}
+function hasTrueEternalDark(){ return !!equipUniq().trueEternalDark; }
+function absorbUniqueItem(it, hasTED){
+  if(!G.run || !it || it.rar < 3) return 0;          // 전설(3)·고유(4) 장비만
+  if(hasTED === undefined) hasTED = hasTrueEternalDark();
+  if(!hasTED) return 0;
+  const ups = uniqList(it); if(!ups.length) return 0;
+  const list = absorbedList();
+  let added = 0;
+  for(const q of ups){
+    const ex = list.find(x=>x.k === q.k);
+    if(ex){
+      if((q.v||0) > (ex.v||0)) ex.v = q.v;
+      ex.nm = q.nm; ex.desc = q.desc; ex.from = it.nm;
+    } else if(list.length < ABSORB_MAX){
+      list.push({k:q.k, nm:q.nm, desc:q.desc, v:q.v, from:it.nm});
+      added++;
+    }
+  }
+  if(added > 0) saveRun();
+  return added;
+}
+function isForbidden(k){ const d = DATA.UNIQUES.find(x=>x.k===k); return !!(d && d.forbidden); }
 function totalStats(ov){
   const r = G.run; const b = r.base;
   const s = {str:b.str, dex:b.dex, int:b.int, fai:b.fai, def:b.def, hpMax:b.hp, crit: 5 + b.dex*0.12};
@@ -406,13 +460,19 @@ function rollUnique(rar){
 function rollUniqueList(count, rar){
   const maxRar = Math.min(rar, 3);
   const pool = DATA.UNIQUES.filter(u=>(u.minRar||0) <= maxRar);
+  const normal = pool.filter(u=>!u.forbidden);       // 금기(forbidden)는 일반 풀을 희석하지 않게 따로 뽑는다
+  const forb = pool.filter(u=>u.forbidden);
   const out = []; const used = {};
   if(rar >= 4 && count > 0){          // 고유(★★★★★) — 룰 파괴 옵션 80% 보장
-    const rbPool = pool.filter(u=>u.rb);
-    if(rbPool.length && Math.random() < 0.8){ const ch = weighted(rbPool); used[ch.k] = true; out.push(makeUniq(ch, rar)); }
+    if(forb.length && Math.random() < 0.12){   // 금기 — 12% 확률로 초고유 금기 각인
+      const ch = weighted(forb); used[ch.k] = true; out.push(makeUniq(ch, rar));
+    } else {
+      const rbPool = normal.filter(u=>u.rb);
+      if(rbPool.length && Math.random() < 0.8){ const ch = weighted(rbPool); used[ch.k] = true; out.push(makeUniq(ch, rar)); }
+    }
   }
-  while(out.length < count && used && Object.keys(used).length < pool.length){
-    const left = pool.filter(u=>!used[u.k]);
+  while(out.length < count && Object.keys(used).length < normal.length){
+    const left = normal.filter(u=>!used[u.k]);
     if(!left.length) break;
     const ch = weighted(left); used[ch.k] = true;
     out.push(makeUniq(ch, rar));
@@ -481,7 +541,10 @@ function uniqScore(u){
   if(!u) return 0;
   const m = {limitBreak:700, barrier:380, pierce:340, ignoreAgony:260, firstStrike:300, unyielding:360,
     dragonFlame:320, unholyBlood:300, adversity:260, eyeForEye:280, berserk:420, transcendentHeal:320, undying:450,
-    eternalDark:560, dreadnote:500, omnipotence:520, comboStrike:540, condemn:470, timeRift:520, vampire:460, immortal:480};
+    eternalDark:560, dreadnote:500, omnipotence:520, comboStrike:540, condemn:470, timeRift:520, vampire:460, immortal:480,
+    trueEternalDark:920, oneShotAim:860, warpedTime:820, reapersScythe:840,
+    kingsRoad:520, soulEater:500, revelation:480, keepShield:430, tempest:700, godSpeed:420, majesty:380,
+    dragonGod:400, stormSlash:450, poisonMaster:380, vigorous:560, tsunami:520};
   if(u.k==='lifesteal') return 400 * ((u.v||10)/10);
   if(u.k==='reflect') return 300 * ((u.v||15)/15);
   if(u.k==='barrier') return 380 * (u.v||1);
@@ -537,8 +600,8 @@ function uniqKw(u){
 }
 function uniqHtml(u, isU){
   if(!u) return '';
-  const rb = isRuleBreak(u.k);
-  return `<div class="uniq ${u.p?'p':''}${isU?' u':''}${rb?' rb':''}"><b>◆ ${kwChip(u.nm, uniqKw(u), 'uniqKw')}</b>${rb?' <span class="rbBadge">⚠ 룰 파괴</span>':''} — ${u.desc}</div>`;
+  const rb = isRuleBreak(u.k), fg = isForbidden(u.k);
+  return `<div class="uniq ${u.p?'p':''}${isU?' u':''}${rb?' rb':''}${fg?' fg':''}"><b>◆ ${kwChip(u.nm, uniqKw(u), 'uniqKw')}</b>${fg?' <span class="fgBadge">금기</span>':(rb?' <span class="rbBadge">⚠ 룰 파괴</span>':'')} — ${u.desc}</div>`;
 }
 function uniqListHtml(it){
   const isU = it && it.rar>=4;
@@ -577,6 +640,9 @@ function itemLinesHtml(it, cmp){
     const dd = diff > 0 ? `+${diff}%` : (diff < 0 ? `−${Math.abs(diff)}%` : '±0%');
     out += `<li class="pct ${cls}"><span>${STAT_NM[k]} %</span><b>+${v}%${cmp? ` (${dd})`:''}</b></li>`;
   }
+  /* 금기(forbidden) 고유 능력 — 진홍·황금 배지로 한 줄 강조 */
+  const fgu = uniqList(it).filter(u=>isForbidden(u.k));
+  if(fgu.length) out += `<li class="fgLine"><span><span class="fgBadge">금기</span></span><b>${fgu.map(u=>u.nm).join(' · ')}</b></li>`;
   return out || '<li><span>옵션 없음</span><span>—</span></li>';
 }
 
@@ -745,7 +811,16 @@ function equipUniqOf(run){
     const it = run.equip && run.equip[slot]; if(!it) continue;
     for(const q of uniqList(it)){ if(q.k==='limitBreak') u.limitBreak = true; }
   }
+  if(Array.isArray(run.absorbed)) for(const q of run.absorbed){ if(q && q.k==='limitBreak') u.limitBreak = true; }
   return u;
+}
+/* 옛 저장 슬롯 호환 — v5-5에서 추가된 run 필드(absorbed · savedShield)가 없으면 채워 넣는다 */
+function normalizeRun(run){
+  if(!run) return run;
+  if(!Array.isArray(run.absorbed)) run.absorbed = [];
+  if(typeof run.savedShield !== 'number' || !isFinite(run.savedShield)) run.savedShield = 0;
+  if(run.savedShield < 0) run.savedShield = 0;
+  return run;
 }
 /* 새 등반 생성 — reg가 있으면 해당 지역 시작 층/레벨 + 희귀 3종 기본 장비로 재파밍 시작 */
 function buildRun(job, reg){
@@ -759,6 +834,7 @@ function buildRun(job, reg){
     skills: job.skills.map(id=>({id, lv:1, cd:0})),
     equip: {weapon:null, armor:null, acc:null},
     contract: startCrChosen('contract'), rune: startCrChosen('rune'), critBonus: 0, marks: [],
+    absorbed: [], savedShield: 0,
     floor: F0, kills: 0, souls: 0,
   };
   if(reg){
@@ -1004,14 +1080,18 @@ function startBattle(room, enemyDef){
   e.moveCd = e.moves.map(()=>0);
   e.evade = e.evade||0;
   let wardN = 0;
-  if(mods.ward){ wardN = rint(1,2); e.barrier = (e.barrier||0) + wardN; }   // 결계 — 적 방벽 +1~2
+  const kr = !!st.eq.kingsRoad;          // 왕의 길 — 모든 방의 효과(페널티) 무효화
+  if(mods.ward && !kr){ wardN = rint(1,2); e.barrier = (e.barrier||0) + wardN; }   // 결계 — 적 방벽 +1~2
   r.hp = Math.min(r.hp, st.hpMax);
   if(r.hp <= 0) r.hp = st.hpMax;
+  /* 보호막 유지 — 지난 전투가 끝날 때 남긴 보호막을 그대로 들고 시작한다 */
+  const carryShield = st.eq.keepShield ? Math.max(0, Math.round(r.savedShield||0)) : 0;
+  if(!st.eq.keepShield) r.savedShield = 0;
   const cb = st.cb || contractBonus(), rb = st.rb || runeBonus();
   const b = {
     room, tags, mods, e,
     stats: st, hpMax: st.hpMax, hp: r.hp,
-    shield: 0, barrier: (st.eq.barrier||0) + (st.lab.barrier||0) + (cb.barrier||0) + (st.eq.dreadnote?1:0) + (rb.barrier||0),
+    shield: carryShield, barrier: (st.eq.barrier||0) + (st.lab.barrier||0) + (cb.barrier||0) + (st.eq.dreadnote?1:0) + (rb.barrier||0),
     status: {poison:0, bleed:0, petrify:0, stun:0},
     buffs: {atkUp:0, atkUpT:0, reflect:0, reflectT:0, evade:0, evadeT:0, critAdd:0, critAddT:0, trackT:0, atkDown:0, atkDownT:0},
     turn: 1, phase: 'player', busy: false, freeLeft: 2, over: false, deadHandled: false,
@@ -1040,6 +1120,12 @@ function startBattle(room, enemyDef){
     eternalDark: !!st.eq.eternalDark, dreadnote: !!st.eq.dreadnote, omnipotence: !!st.eq.omnipotence,
     comboStrike: (st.eq.comboStrike||0) + Math.round(((cb.combo||0) + (rb.combo||0))*100), condemn: !!st.eq.condemn, timeRift: !!st.eq.timeRift,
     vampire: !!st.eq.vampire, immortal: st.eq.immortal||0, immortalRageT: 0,
+    /* v5-5 금기 4종 + 원작 '전설의 무구' 12종 */
+    trueEternalDark: !!st.eq.trueEternalDark, oneShotAim: !!st.eq.oneShotAim, warpedTime: !!st.eq.warpedTime, reapersScythe: !!st.eq.reapersScythe,
+    kingsRoad: kr, soulEater: !!st.eq.soulEater, revelation: !!st.eq.revelation, keepShield: !!st.eq.keepShield,
+    tempest: !!st.eq.tempest, godSpeed: !!st.eq.godSpeed, majesty: !!st.eq.majesty, dragonGod: !!st.eq.dragonGod,
+    stormSlash: !!st.eq.stormSlash, poisonMaster: !!st.eq.poisonMaster, vigorous: !!st.eq.vigorous, tsunami: !!st.eq.tsunami,
+    warpChain: 0, vigorousLeft: 1,
     chain: rb.chain||0, runeWard: rb.shieldPct||0, flamePct: rb.flamePct||0,
     soulPct: cb.soulPct||0, dropBonus: cb.dropBonus||0,
     dark: !!mods.dark, flame: !!mods.flame, torch: !!mods.torch,
@@ -1049,13 +1135,14 @@ function startBattle(room, enemyDef){
     isCorpseFight: enemyDef.kind==='corpse',
   };
   if(b.eternalDark) b.dark = false;                 // 영원의 어둠 — 어둠 방 패널티 무시
+  if(b.kingsRoad){ b.dark = false; b.flame = false; }   // 왕의 길 — 모든 방의 효과 무효화
   if(mods.trace){ b.dropBonus = (b.dropBonus||0) + 0.25; b.soulPct = (b.soulPct||0) + 0.35; }   // 흔적 — 전리품·영혼석 상승
   if(mods.tail){ for(const s of r.skills){ if(s.cd>0) s.cd = Math.max(0, s.cd-1); } }           // 순풍 — 쿨타임 −1
   b.statusImmune = !!b.dreadnote;                   // 드레드노트 — 상태이상 면역
   if(cb.shieldPct > 0) b.shield += Math.round(b.hpMax * cb.shieldPct);
   if(e.id) markSeen('mon', e.id);
-  if(mods.seal){ b.seals = [rint(0,4)]; }
-  if(mods.flood){ for(const s of r.skills){ s.cd = Math.max(s.cd, rint(1,2)); } }
+  if(mods.seal && !b.kingsRoad){ b.seals = [rint(0,4)]; }
+  if(mods.flood && !b.kingsRoad){ for(const s of r.skills){ s.cd = Math.max(s.cd, rint(1,2)); } }
   G.battle = b;
   G.scr = 'battle';
   render();
@@ -1064,11 +1151,12 @@ function startBattle(room, enemyDef){
   const warns = enemyWarnings(e, b);
   if(mods.boss){ banner(e.nm, 'red'); SFX.boss(); blog(`${e.nm} — ${e.title||'층계의 지배자'}`, 'crit'); }
   else blog(b.dark? '어둠이 짙다. 저편에서 발소리가 다가온다.' : `${e.nm}이(가) 앞을 막았다.`, 'sys');
-  if(mods.flood) blog('수몰 — 발목까지 물이 찬다. 스킬 쿨타임이 늘어난 채 시작한다.', 'warn');
-  if(mods.seal) blog(`봉인 — ${DATA.SKILLS[r.skills[b.seals[0]].id].nm}이(가) 봉인되었다.`, 'warn');
+  if(mods.flood && !b.kingsRoad) blog('수몰 — 발목까지 물이 찬다. 스킬 쿨타임이 늘어난 채 시작한다.', 'warn');
+  if(mods.seal && !b.kingsRoad) blog(`봉인 — ${DATA.SKILLS[r.skills[b.seals[0]].id].nm}이(가) 봉인되었다.`, 'warn');
   if(mods.torch) blog('횃불 — 시야가 밝다 (명중 +15%, 치명타 +10%)', 'sys');
-  if(mods.flame) blog('화염 — 매 턴 살갗이 탄다.', 'warn');
-  if(mods.ward) blog(`결계 — 적이 방벽 ${'*'.repeat(wardN)}을 두르고 있다.`, 'warn');
+  if(mods.flame && !b.kingsRoad) blog('화염 — 매 턴 살갗이 탄다.', 'warn');
+  if(mods.ward && !b.kingsRoad) blog(`결계 — 적이 방벽 ${'*'.repeat(wardN)}을 두르고 있다.`, 'warn');
+  if(b.kingsRoad && (mods.dark || mods.flood || mods.seal || mods.flame || mods.ward)) blog('왕의 길 — 방의 효과가 무효화되었다.', 'sys');
   if(mods.tail) blog('순풍 — 숨이 트인다. 스킬 쿨타임이 1 줄어든 채 시작한다.', 'sys');
   if(mods.trace) blog('흔적 — 무언가 남아 있다. 전리품과 영혼석이 늘어난다.', 'sys');
   const warnExtra = warns.length? 320 : 0;
@@ -1190,8 +1278,9 @@ function calcPlayerHit(sk, s, pierce){
   const stat = st[sk.st]||0;
   let base = stat * (DATA.skillPow(sk, s.lv)/100) * (1 + buffAtkVal() + (b.dmgUp||0));
   let critChance = st.crit + (b.buffs.critAddT>0? b.buffs.critAdd*100 : 0) + (b.torch? 10:0) + (b.condemn? 25:0);
-  const crit = Math.random()*100 < critChance;
-  if(crit) base *= 1.8;
+  let crit = Math.random()*100 < critChance;
+  if(b.oneShotAim) crit = true;                    // 일격필살 — 100% 치명타 확정
+  if(crit) base *= b.oneShotAim ? 2.2 : 1.8;      // 일격필살 — 치명타 배율 1.8 → 2.2 (+40%)
   base *= rand(0.9, 1.1);
   let def = e.def * (e.status.defDownT>0? (1 - e.status.defDown) : 1);
   if(b.defIgnore>0) def *= (1 - b.defIgnore);
@@ -1204,6 +1293,11 @@ function calcPlayerHit(sk, s, pierce){
   const cap = capNow(b).cap;                    // 한계돌파 단계 — 9,999 → 99,999 → 999,999 → 9,999,999
   if(b.berserk) dmg *= 2;                       // 광전사 — 주는 피해 ×2
   if(b.immortalRageT>0) dmg *= 2;               // 불사신 — 부활 후 다음 턴 피해 ×2
+  if(b.dragonGod){                              // 용신 — 반사 수치에 비례해 가하는 피해 증가
+    const rf = (b.reflectBase||0) + (b.buffs.reflectT>0? (b.buffs.reflect||0) : 0);
+    if(rf > 0) dmg *= 1 + rf*1.2;
+  }
+  if(b.majesty) dmg *= 0.5;                     // 위엄 — 적에게 직접 가하는 피해 절반
   dmg = Math.round(dmg);
   let capped = false;
   if(dmg > cap){ dmg = cap; capped = true; }
@@ -1220,6 +1314,14 @@ function healPlayer(amt){
     b.shield += over;
     fxNum('보호막 +'+over, 'shield', 'me', 0, 8);
     blog(`초월 치유 — 넘친 회복 ${over}이 보호막으로 전환!`, 'sys');
+  }
+  /* 계시 — 체력을 회복하면 회복한 만큼의 성스러운 피해를 적에게(방어 무시 · 피해 상한 적용) */
+  if(healed > 0 && b.revelation && b.e && b.e.hp > 0 && !b.over){
+    const rd = Math.max(1, Math.min(capNow(b).cap, healed));
+    b.e.hp = Math.max(0, b.e.hp - rd);
+    fxNum('계시 '+fmt(rd), 'agony', 'foe', rint(-8,8), 12);
+    blog(`계시 — 회복한 만큼의 성스러운 피해 ${fmt(rd)}(방어 무시)`, 'crit');
+    updateBattleHud();
   }
   return healed;
 }
@@ -1241,6 +1343,7 @@ async function doCast(i, opts){
   b.busy = true;
   clearTimeout(G.autoTimer);
   s.cd = Math.max(0, (sk.cd||0) + 1 - (b.cdCut||0));
+  if(b.tempest) s.cd = Math.min(s.cd, 1);           // 폭풍우 — 적과 자신의 대기 시간이 항상 1
   const mw = document.getElementById('meWrap');
   if(typeof fxSkillStart === 'function') fxSkillStart(s.id, sk, mw);
   SFX.click();
@@ -1254,6 +1357,21 @@ async function doCast(i, opts){
     if(canAuto()) scheduleAuto();
     return;
   }
+  /* 비틀린 시간 — 25% 확률로 턴이 끝나지 않아 적이 반격하지 못하고 즉시 한 번 더 행동한다(연속 최대 3회) */
+  if(b.warpedTime && (b.warpChain||0) < 3 && Math.random() < 0.25){
+    b.warpChain = (b.warpChain||0) + 1;
+    banner('비틀린 시간 — 추가 행동!', 'gold', 0.9);
+    blog(`비틀린 시간 — 시간이 비틀렸다. 추가 행동! (${b.warpChain}/3)`, 'crit');
+    if(typeof fxHasStop === 'function'){ /* noop */ }
+    spawnSparks('foe', 10, '#ffd166', true);
+    updateBattleHud();
+    await wait(160);
+    if(G.battle!==b || b.over) return;
+    b.busy = false; b.phase = 'player';
+    updateBattleHud();
+    if(canAuto()) scheduleAuto();
+    return;
+  }
   await enemyPhase();
 }
 
@@ -1261,6 +1379,18 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
   const b = G.battle, e = b.e;
   const f = sk.fx||{};
   const name = sk.nm;
+  /* 혈기왕성(금기) — HP 35% 이하일 때 스킬을 쓰면 전투당 1회 HP를 완전히 회복한다 */
+  if(b.vigorous && b.vigorousLeft>0 && b.hp>0 && b.hp <= b.hpMax*0.35){
+    b.vigorousLeft--;
+    const limV = Math.min(b.hpMax, capNow(b).cap);
+    const healedV = healPlayer(limV - b.hp);
+    if(healedV>0){
+      banner('혈기왕성!', 'gold', 0.8);
+      fxNum('+'+fmt(healedV), 'heal', 'me', 0, 12);
+      blog(`혈기왕성 — HP가 위태로우니 스킬을 쓰자 몸이 타오른다. 전부 회복! (+${fmt(healedV)})`, 'crit');
+      updateBattleHud();
+    }
+  }
   /* 보호의 룬 — 스킬을 시전할 때마다 옅은 보호막 */
   if(b.runeWard>0){
     const amt = Math.max(1, Math.round(b.hpMax * b.runeWard));
@@ -1295,6 +1425,7 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
     for(let h=0; h<hits; h++){
       if(e.hp<=0 || b.over) break;
       let hitChance = 96 - (b.dark? 20:0) + (b.torch? 15:0) + b.stats.dex*0.1 - (track? 0 : e.evade);
+      if(b.oneShotAim && !b.condemn) hitChance -= 20;   // 일격필살 — 대가로 명중 −20% (단죄가 있으면 무시)
       hitChance = clamp(hitChance, 25, 100);
       if(Math.random()*100 > hitChance){
         fxNum('빗나감', 'miss', 'foe', rint(-8,8));
@@ -1331,6 +1462,16 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
         if(hres.crit){ critShake(); spawnSparks('foe', 14, '#ffd166', true); }
         else spawnSparks('foe', 6, '#ffb24a');
         if(dmg >= 100000){ bigShake(); spawnSparks('foe', 16, hres.capped? '#ffd166' : '#e0503c', true); }
+        /* 폭풍 — 적에게 피해를 입힐 때마다 적 방어 감소 10% 누적(최대 60%) */
+        if(b.stormSlash && e.hp>0){
+          const st2 = Math.min(6, (e.status.stormStacks||0) + 1);
+          e.status.stormStacks = st2;
+          const nd = st2 * 0.10;
+          e.status.defDown = Math.max(e.status.defDown||0, nd);
+          e.status.defDownT = Math.max(e.status.defDownT||0, 3);
+          fxNum('방어 −'+Math.round(nd*100)+'%', 'block', 'foe', rint(-6,6), 16);
+          if(st2===1 || st2===6) blog(`폭풍 — 적 방어 −${Math.round(nd*100)}%${st2===6? ' (최대)' : ''}`, 'sys');
+        }
         if(typeof fxHasStop === 'function' && fxHasStop(sk.id)) await wait(55);   // 히트스톱 — 3x에선 1/3로 줄어 자동 모드가 경쾌하다
         const ls = (b.lifesteal||0) + (f.lifesteal||0);
         if(ls>0){
@@ -1350,6 +1491,23 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
         if(b.bleedOnHit){ e.status.bleed += b.bleedOnHit; fxNum('출혈 +'+b.bleedOnHit, 'poison', 'foe', rint(-10,10), 14); }
         if(f.petrify){ e.status.petrify += f.petrify; fxNum('석화 +'+f.petrify, 'poison', 'foe', rint(-10,10), 14); }
         if(f.stun && Math.random() < f.stun){ e.status.stun = Math.max(e.status.stun, 1); fxNum('기절!', 'block', 'foe', 0, -6); blog(`${b.dark?'???':e.nm} 기절!`, 'sys'); }
+        /* 사신의 낫(금기) — 적중 시 15% 확률: 일반·정예는 즉사, 보스·재앙은 최대 HP 12% 방어 무시 추가 피해(피해 상한 적용) */
+        if(b.reapersScythe && e.hp>0 && !b.over && Math.random() < 0.15){
+          const isBigFoe = (e.kind==='boss' || e.kind==='calamity');
+          if(isBigFoe){
+            const scCap = capNow(b).cap;
+            const bd = Math.max(1, Math.min(scCap, Math.round(e.hpMax * 0.12)));
+            e.hp = Math.max(0, e.hp - bd);
+            fxNum('사신의 낫 '+fmt(bd), 'agony', 'foe', rint(-8,8), 10);
+            blog(`사신의 낫 — 최대 HP의 12% · ${fmt(bd)} 추가 피해(방어 무시)`, 'crit');
+          } else {
+            e.hp = 0;
+            fxNum('즉사!', 'agony', 'foe', 0, -2);
+            banner('즉사!', 'red', 0.8);
+            blog(`사신의 낫 — ${b.dark? '???' : e.nm} 즉사!`, 'crit');
+          }
+          bigShake(); spawnSparks('foe', 18, '#ff4d6d', true);
+        }
       }
       updateBattleHud();
       await wait(180);
@@ -1373,6 +1531,26 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
       blog(`화염의 룬 — 추가 고정 ${fd} 피해(방어 무시)`, 'crit');
       updateBattleHud();
       await wait(130);
+    }
+  }
+  /* 쓰나미 — 쿨다운 5 이상인 스킬을 쓰면 공격력 150%의 방어 무시 추가 일격 */
+  if(b.tsunami && !noCombo && e.hp>0 && !b.over){
+    const tscd = Math.max(0, (sk.cd||0) + 1 - (b.cdCut||0));
+    if((sk.cd||0) >= 5 || tscd >= 5){
+      const stp = b.stats;
+      const atk = Math.max(stp.str||0, stp.dex||0, stp.int||0, stp.fai||0);
+      let td = atk * 1.5 * (1 + buffAtkVal() + (b.dmgUp||0));
+      if(b.berserk) td *= 2;
+      if(b.immortalRageT>0) td *= 2;
+      if(b.majesty) td *= 0.5;
+      td = Math.max(1, Math.min(capNow(b).cap, Math.round(td)));
+      e.hp = Math.max(0, e.hp - td);
+      banner('쓰나미!', 'cyan', 0.8);
+      fxNum('쓰나미 '+fmt(td), 'agony', 'foe', rint(-8,8), 8);
+      blog(`쓰나미 — 추가 일격! ${fmt(td)} 피해(방어 무시)`, 'crit');
+      bigShake(); spawnSparks('foe', 14, '#58c7e0', true);
+      updateBattleHud();
+      await wait(150);
     }
   }
   /* 연격 — 공격 스킬이 확률로 한 번 더 발동 */
@@ -1457,13 +1635,15 @@ function enemyPickMove(e){
 async function enemyPhase(){
   const b = G.battle; if(!b || b.over) return;
   b.phase = 'enemy';
+  b.warpChain = 0;                 // 적이 행동하면 비틀린 시간 연속 추가 행동 카운트 초기화
   updateBattleHud();
   await wait(220);
   if(G.battle!==b || b.over) return;
   const e = b.e;
+  const dotMul = b.poisonMaster ? 2 : 1;   // 독의 달인 — 지속 피해 두 배
   // 적 DoT
   if(e.status.poison>0){
-    const dmg = Math.round(e.status.poison * poisonUnit(G.run.floor));
+    const dmg = Math.round(e.status.poison * poisonUnit(G.run.floor) * dotMul);
     e.hp = Math.max(0, e.hp - dmg);
     fxNum(dmg, 'poison', 'foe', rint(-8,8)); blog(`${b.dark?'???':e.nm} 중독 — ${dmg} 피해`, 'sys'); e.status.poison--; SFX.poison();
     updateBattleHud(); await wait(170);
@@ -1471,7 +1651,7 @@ async function enemyPhase(){
     if(e.hp<=0){ await onEnemyDead(); return; }
   }
   if(e.status.bleed>0){
-    const dmg = Math.round(e.status.bleed * bleedUnit(G.run.floor));
+    const dmg = Math.round(e.status.bleed * bleedUnit(G.run.floor) * dotMul);
     e.hp = Math.max(0, e.hp - dmg);
     fxNum(dmg, 'poison', 'foe', rint(-8,8)); blog(`${b.dark?'???':e.nm} 출혈 — ${dmg} 피해`, 'sys'); e.status.bleed--;
     updateBattleHud(); await wait(170);
@@ -1492,7 +1672,7 @@ async function enemyPhase(){
     const mi = e.moves.findIndex((m,i)=>(e.moveCd[i]||0)<=0);
     const idx = mi>=0? mi : 0;
     const mv = e.moves[idx];
-    if((mv.cd||0)>0) e.moveCd[idx] = mv.cd + 1;
+    if((mv.cd||0)>0) e.moveCd[idx] = b.tempest ? 1 : (mv.cd + 1);   // 폭풍우 — 적의 대기 시간도 최대 1
     if(mv.pwr>0){
       const heavyMv = (mv.pwr||0) >= 200, petrMv = !!(mv.fx && mv.fx.petrify);
       if(heavyMv || petrMv){
@@ -1547,6 +1727,8 @@ async function enemyPhase(){
       fxNum('+'+h, 'heal', 'me', 0, 10); blog(`부정한 피 — 중독 대신 HP ${h} 회복`, 'sys');
       b.status.poison--; SFX.poison(); updateBattleHud();
       await wait(150);
+      if(G.battle!==b || b.over) return;
+      if(e.hp<=0){ await onEnemyDead(); return; }   // 계시 등으로 적이 쓰러졌을 때
     } else {
       fxNum(dmg, 'poison', 'me', 0, 10); blog(`중독 — ${dmg} 피해`, 'sys'); b.status.poison--; SFX.poison();
       const dead = hitPlayerRaw(dmg);
@@ -1585,6 +1767,15 @@ async function enemyPhase(){
   b.turn++;
   b.freeLeft = 2;
   for(const s of G.run.skills){ if(s.cd>0) s.cd--; }
+  /* 신의 속도 — 턴 종료 시 무작위 기술 하나의 대기 시간이 1 더 줄어든다 */
+  if(b.godSpeed){
+    const cool = [];
+    for(let i=0;i<G.run.skills.length;i++) if(G.run.skills[i].cd>0) cool.push(i);
+    if(cool.length){
+      const gi = pick(cool); G.run.skills[gi].cd--;
+      blog(`신의 속도 — ${DATA.SKILLS[G.run.skills[gi].id].nm} 쿨타임 −1`, 'sys');
+    }
+  }
   // 역경 — HP가 낮을수록 쿨타임이 더 빨리 돈다
   if(b.adversity>0){
     const hpPct = b.hp / Math.max(1, b.hpMax);
@@ -1623,6 +1814,7 @@ function enemyStrike(mv){
   let dmg = base * 100/(100 + Math.max(0, b.stats.def));
   dmg *= (1 - b.dmgRed) * (1 + (b.dmgTaken||0));
   dmg = Math.max(1, Math.round(dmg));
+  if(b.majesty) dmg = Math.max(1, Math.round(dmg * 0.5));   // 위엄 — 적에게 받는 피해 절반
   if(b.berserk) dmg = Math.min(capNow(b).cap, dmg*2);   // 광전사 — 받는 피해 ×2
   if(b.barrier>0){
     b.barrier--; fxNum('방벽!', 'block', 'me', 0, 8); blog(`${mv.nm} → 방벽이 완전히 막아냈다!`, 'sys'); SFX.block();
@@ -1715,6 +1907,19 @@ async function onEnemyDead(){
       }
     }
   }
+  /* 혼을 먹는 자 — 적을 죽일 때마다 HP를 전부 회복한다(단말마 폭발 뒤) */
+  if(b.soulEater && !b.over && b.hp > 0 && b.hp < b.hpMax){
+    const beforeSE = b.hp;
+    const limSE = Math.min(b.hpMax, capNow(b).cap);
+    healPlayer(limSE - b.hp);
+    const gainSE = b.hp - beforeSE;
+    if(gainSE > 0){
+      fxNum('+'+fmt(gainSE), 'heal', 'me', 0, 10);
+      blog(`혼을 먹는 자 — 적의 혼을 삼켜 HP ${fmt(gainSE)} 완전 회복`, 'crit');
+      updateBattleHud();
+      await wait(140);
+    }
+  }
   victory();
 }
 
@@ -1742,6 +1947,8 @@ function victory(){
   if(b.victoryDone) return;
   b.victoryDone = true; b.over = true; b.busy = true; b.phase = 'over';
   r.hp = Math.max(1, b.hp);
+  /* 보호막 유지 — 전투가 끝나도 남은 보호막을 다음 전투로 이어 간다 */
+  r.savedShield = b.keepShield ? Math.max(0, Math.round(b.shield||0)) : 0;
   r.kills++; P.stats.kills++; P.stats.best = Math.max(P.stats.best||0, r.floor);
   const xp = e.xp||0;
   const soulMul = (1 + (b.stats.lab.soulPct||0)) * (1 + (b.soulPct||0));
@@ -2389,6 +2596,24 @@ function uniqExplain(u){
   if(u.k==='berserk') return '내가 주는 피해가 2배가 되고, 적에게 받는 피해도 2배가 된다.';
   if(u.k==='transcendentHeal') return 'HP를 회복할 때 최대 HP를 넘는 초과분이 보호막으로 전환된다. HP가 가득 찬 상태의 회복도 보호막이 된다.';
   if(u.k==='undying') return '전투당 1회, 치명상을 HP 1로 버틴 뒤 최대 HP의 20%를 되찾는다(불굴 다음으로 발동).';
+  /* ── 금기 4종 ── */
+  if(u.k==='trueEternalDark') return '전설·고유 등급의 장비를 장착하거나 분해할 때마다, 그 장비의 고유 능력을 이번 등반 내내 영구히 흡수한다(G.run.absorbed · 같은 키는 한 번만, 최대 24종). 흡수한 능력은 장착 장비와 겹쳐서 중첩된다.';
+  if(u.k==='oneShotAim') return '모든 플레이어 공격이 100% 치명타로 터지고 치명타 배율이 1.8배 대신 2.2배가 된다. 대가로 명중률이 −20% 떨어지며, 단죄(condemn)가 있으면 이 빗나감 페널티를 무시한다.';
+  if(u.k==='warpedTime') return '스킬을 사용한 뒤 25% 확률로 턴이 끝나지 않아 적이 반격하지 못하고 즉시 한 번 더 행동한다. 연속 추가 행동은 최대 3회까지(그 뒤에는 반드시 적이 행동한다).';
+  if(u.k==='reapersScythe') return '공격을 적중시킬 때마다 15% 확률로 발동. 일반·정예 적은 즉사하고, 보스·재앙에게는 최대 HP의 12%를 방어 무시 추가 피해로 입힌다(현재 피해 상한 적용).';
+  /* ── 원작 '전설의 무구' 12종 ── */
+  if(u.k==='kingsRoad') return '어둠(명중 −20%·정보 은폐)·수몰(쿨타임 증가)·봉인(스킬 봉인)·화염(화상)·결계(적 방벽) 등 모든 방의 페널티를 무시한다.';
+  if(u.k==='soulEater') return '적을 쓰러뜨릴 때마다 HP를 최대 HP까지 전부 회복한다(단말마 폭발이 지나간 뒤에 회복).';
+  if(u.k==='revelation') return 'HP를 회복할 때마다 회복한 양만큼의 성스러운 피해를 적에게 입힌다(방어 무시 · 피해 상한 적용). 흡혈·회복 스킬과 시너지가 좋다.';
+  if(u.k==='keepShield') return '전투가 끝나도 남은 보호막이 사라지지 않고 다음 전투로 이어진다.';
+  if(u.k==='tempest') return '적과 자신의 대기 시간이 항상 1이 된다 — 플레이어 스킬 쿨타임이 최대 1턴으로 묶이고, 적 기술의 쿨타임도 1턴을 넘지 않는다.';
+  if(u.k==='godSpeed') return '턴이 끝날 때마다 쿨타임이 남은 무작위 기술 하나의 대기 시간이 1 줄어든다.';
+  if(u.k==='majesty') return '적에게 직접 가하는 피해와 적에게 받는 피해가 모두 절반(×0.5)이 된다.';
+  if(u.k==='dragonGod') return '자신의 반사 수치에 비례해 가하는 피해가 증가한다 — 피해 ×(1 + 반사% × 1.2). 받은 피해의 반사%를 그대로 화력으로 돌려준다.';
+  if(u.k==='stormSlash') return '적에게 피해를 입힐 때마다 적의 방어 감소가 10%씩 누적된다(최대 60%). 방어 감소는 3턴간 유지된다.';
+  if(u.k==='poisonMaster') return '적에게 주는 중독·출혈 지속 피해가 두 배가 된다.';
+  if(u.k==='vigorous') return 'HP가 35% 이하로 떨어졌을 때 스킬을 쓰면 전투당 1회 HP를 최대치까지 완전히 회복한다.';
+  if(u.k==='tsunami') return '쿨다운 5 이상인 스킬(시전 쿨다운 기준 — 파멸의 일격·마력 폭주·축복의 방벽·그림자 회피·성역 전개 등)을 쓰면 공격력 150%의 방어 무시 추가 일격이 터진다.';
   return '';
 }
 function statAfterSwap(slot, it){
@@ -2420,7 +2645,7 @@ function itemDetailHtml(it, opts){
   const us = uniqList(it);
   const isU = it.rar >= 4;
   const uniqHtml2 = us.length
-    ? `<div class="detailSec"><h4>${isU? '고유 능력 ('+us.length+'종)' : '고유 옵션'}</h4>${us.map((u,idx)=>`<div class="uniqBox ${u.p?'p':''}${isU?' u':''}"><b>◆ ${kwChip(u.nm, uniqKw(u), 'uniqKw')}${isU? ` <span class="ubIdx">${idx+1}</span>`:''}</b><span>${u.desc}</span><em>${uniqExplain(u)}</em></div>`).join('')}</div>`
+    ? `<div class="detailSec"><h4>${isU? '고유 능력 ('+us.length+'종)' : '고유 옵션'}</h4>${us.map((u,idx)=>{ const fg = isForbidden(u.k); return `<div class="uniqBox ${u.p?'p':''}${isU?' u':''}${fg?' fg':''}"><b>◆ ${kwChip(u.nm, uniqKw(u), 'uniqKw')}${fg? ' <span class="fgBadge">금기</span>':''}${isU? ` <span class="ubIdx">${idx+1}</span>`:''}</b><span>${u.desc}</span><em>${uniqExplain(u)}</em></div>`; }).join('')}</div>`
     : `<div class="detailSec"><h4>고유 옵션</h4><p class="dnote">고유 옵션이 없는 장비다(영웅 이상 등급에서 붙는다).</p></div>`;
   let cmpLine = `<div class="dstatRow"><span>장비 점수</span><b>${fmt(it.score)}</b><em>높을수록 강하다</em></div>`;
   if(opts.cmp){
@@ -3148,8 +3373,9 @@ function htmlRoom(){
     if(!it) return `<button class="eqBtn empty" data-act="itemInfo" data-slot="${slot}" aria-label="${DATA.SLOT_NM[slot]} 비어 있음 — 자세히 보기"><span class="eqIco">${ART.item(slot,'#6c6478', DATA.SLOT_NM[slot])}</span><span class="eqTx"><b>${DATA.SLOT_NM[slot]}</b><small>비어 있음</small></span></button>`;
     const R = DATA.RARITY[it.rar]; const isU = it.rar>=4; const us = uniqList(it);
     const sub = isU ? `${R.nm} ${R.star}` : (us.length? '◆ '+us.map(u=>kwChip(u.nm, uniqKw(u), 'eqKw')).join(' · ') : R.nm);
-    const rbN = us.filter(u=>isRuleBreak(u.k)).length;
-    return `<button class="eqBtn${isU?' uq':''}" data-act="itemInfo" data-slot="${slot}" style="border-color:${isU? R.col : R.col+'66'}" aria-label="${it.nm} (${R.nm} ${R.stars}성) 자세히 보기"><span class="eqIco">${ART.item(slot, R.col, it.nm, isU? {col2:R.col2} : null)}</span><span class="eqTx"><b style="color:${R.col}">${it.nm}</b><small style="color:${isU? '#ffd166' : ''}">${sub}</small>${isU? `<small class="eqUq${rbN?' rb':''}">${rbN? '⚠ 룰 파괴 ':''}◆ ${us.map(u=>kwChip(u.nm, uniqKw(u), 'eqKw')).join(' · ')}</small>`:''}</span></button>`;
+    const rbN = us.filter(u=>isRuleBreak(u.k) && !isForbidden(u.k)).length;
+    const fgN = us.filter(u=>isForbidden(u.k)).length;
+    return `<button class="eqBtn${isU?' uq':''}${fgN?' fg':''}" data-act="itemInfo" data-slot="${slot}" style="border-color:${fgN? '#ff4d6d' : (isU? R.col : R.col+'66')}" aria-label="${it.nm} (${R.nm} ${R.stars}성) 자세히 보기"><span class="eqIco">${ART.item(slot, R.col, it.nm, isU? {col2:R.col2} : null)}</span><span class="eqTx"><b style="color:${R.col}">${it.nm}</b><small style="color:${isU? '#ffd166' : ''}">${sub}</small>${(isU||fgN)? `<small class="eqUq${(rbN||fgN)?' rb':''}${fgN?' fg':''}">${fgN? '<span class="fgBadge">금기</span> ':''}${rbN? '⚠ 룰 파괴 ':''}◆ ${us.map(u=>kwChip(u.nm, uniqKw(u), 'eqKw')).join(' · ')}</small>`:''}</span></button>`;
   }).join('');
   const roomSkillChips = r.skills.map((s,i)=>{
     const sk = DATA.SKILLS[s.id]; const el = DATA.ELS[sk.el]; const T = DATA.tierOf(sk);
@@ -3487,7 +3713,11 @@ function lootWhy(it, old){
   for(let i=0; i<Math.min(2, stats.length); i++) out.push(stats[i].tx);
   if(uniqTx && out.indexOf(uniqTx) < 0) out.push(uniqTx);
   const rbl = rbListOf(it);
-  if(rbl.length) return '⚠ 룰 파괴: ' + rbl.map(u=>u.nm).join('·') + (out.length? ' — ' + out.join(' · ') + ' 우위' : '');
+  if(rbl.length){
+    const fgl = rbl.filter(u=>isForbidden(u.k));
+    const pre = fgl.length ? '⚠ 금기: ' + fgl.map(u=>u.nm).join('·') + (rbl.length>fgl.length ? ' · ' + rbl.filter(u=>!isForbidden(u.k)).map(u=>u.nm).join('·') : '') : '⚠ 룰 파괴: ' + rbl.map(u=>u.nm).join('·');
+    return pre + (out.length? ' — ' + out.join(' · ') + ' 우위' : '');
+  }
   return out.length ? out.join(' · ') + ' 우위' : '';
 }
 /* 장비 2택 한 줄 결론 — 새 장비 우세(+5%↑) / 비슷함 / 기존 우세(분해 추천) */
@@ -3518,9 +3748,12 @@ function htmlLoot(){
   const oldRec = v.winner === 'old';
   const srcTxt = ({drop:'전투 보상', treasure:'보물 궤짝', corpse:'떠돌이 시체의 유품', altar:'제단의 은총', dice:'기묘한 이벤트'})[L.src] || '획득';
   const newRb = rbCountOf(it), oldRb = rbCountOf(old), buildRb = rbBuildCount();
+  const newFg = uniqList(it).filter(u=>isForbidden(u.k)).length;
+  const oldFg = uniqList(old).filter(u=>isForbidden(u.k)).length;
+  const rbTagHtml = (rbN, fgN) => fgN ? '<span class="rbTag fgTag">금기</span>' : (rbN ? '<span class="rbTag">⚠ 룰 파괴</span>' : '');
   const synergy = newRb>0 && (buildRb - oldRb + newRb) >= 2;
   const newCard = `<div class="itemCard new tappable${isU?' uq':''}${newRec?' rec':''}" data-act="itemInfo" data-which="new" role="button" tabindex="0" style="border-color:${R.col}">
-    <div class="icBadges">${newRec? '<span class="recBadge">★ 추천</span>':''}${newRb? '<span class="rbTag">⚠ 룰 파괴</span>':''}${synergy? '<span class="synBadge">시너지!</span>':''}</div>
+    <div class="icBadges">${newRec? '<span class="recBadge">★ 추천</span>':''}${rbTagHtml(newRb, newFg)}${synergy? '<span class="synBadge">시너지!</span>':''}</div>
     <div class="ic-top"><span>새 장비</span><span class="rar" style="color:${R.col}">${R.nm} <i class="tierStar">${R.star}</i></span></div>
     <div class="ic-art">${ART.item(it.slot, R.col, it.nm, isU? {col2:R.col2} : null)}</div>
     <h3 style="color:${R.col}">${it.nm}</h3>
@@ -3530,7 +3763,7 @@ function htmlLoot(){
     <span class="tapHint"><i class="ii">i</i> 탭해서 자세히</span>
   </div>`;
   const oldCard = old ? `<div class="itemCard tappable${old.rar>=4?' uq':''}${oldRec?' rec':''}" data-act="itemInfo" data-which="old" role="button" tabindex="0" style="border-color:${DATA.RARITY[old.rar].col}">
-    <div class="icBadges">${oldRec? '<span class="recBadge">★ 추천</span>':''}${oldRb? '<span class="rbTag">⚠ 룰 파괴</span>':''}</div>
+    <div class="icBadges">${oldRec? '<span class="recBadge">★ 추천</span>':''}${rbTagHtml(oldRb, oldFg)}</div>
     <div class="ic-top"><span>현재 장비</span><span class="rar" style="color:${DATA.RARITY[old.rar].col}">${DATA.RARITY[old.rar].nm} <i class="tierStar">${DATA.RARITY[old.rar].star}</i></span></div>
     <div class="ic-art">${ART.item(old.slot, DATA.RARITY[old.rar].col, old.nm, old.rar>=4? {col2:DATA.RARITY[old.rar].col2} : null)}</div>
     <h3 style="color:${DATA.RARITY[old.rar].col}">${old.nm}</h3>
@@ -3968,10 +4201,14 @@ function htmlMenuSheet(){
       const it = r.equip[slot];
       if(!it) return `<div class="eqRow flat"><div class="eq-ico" style="opacity:.4">${ART.item(slot,'#6c6478', DATA.SLOT_NM[slot])}</div><div class="eq-tx"><b>${DATA.SLOT_NM[slot]} — 비어 있음</b></div></div>`;
       const R = DATA.RARITY[it.rar]; const us = uniqList(it);
-      return `<button class="eqRow${it.rar>=4?' uq':''}" data-act="itemInfo" data-slot="${slot}" aria-label="${it.nm} 자세히 보기"><div class="eq-ico">${ART.item(slot, R.col, it.nm, it.rar>=4? {col2:R.col2} : null)}</div><div class="eq-tx"><b style="color:${R.col}">${it.nm} <i style="font-style:normal;font-size:9.5px">${R.star}</i></b><span>${itemPlain(it)}${us.length? ' · ◆'+us.map(u=>u.nm).join('·'):''}</span></div><i class="ii">i</i></button>`;
+      const fgNm = us.some(u=>isForbidden(u.k));
+      return `<button class="eqRow${it.rar>=4?' uq':''}${fgNm?' fg':''}" data-act="itemInfo" data-slot="${slot}" aria-label="${it.nm} 자세히 보기"><div class="eq-ico">${ART.item(slot, R.col, it.nm, it.rar>=4? {col2:R.col2} : null)}</div><div class="eq-tx"><b style="color:${R.col}">${it.nm}${fgNm?' <span class="fgBadge">금기</span>':''} <i style="font-style:normal;font-size:9.5px">${R.star}</i></b><span>${itemPlain(it)}${us.length? ' · ◆'+us.map(u=>u.nm).join('·'):''}</span></div><i class="ii">i</i></button>`;
     }).join('');
     const sks = r.skills.map((s,i)=>{ const sk = DATA.SKILLS[s.id]; const el = DATA.ELS[sk.el]; const T = DATA.tierOf(sk);
       return `<button class="eqRow" data-act="skillInfo" data-i="${i}" aria-label="${sk.nm} 자세히 보기"><div class="eq-ico" style="border:1.5px solid ${T.col};border-radius:8px;padding:4px">${ART.skillIcon(sk)}</div><div class="eq-tx"><b style="color:${el.col}">${i+1}. ${sk.nm} <span style="color:#f0c250;font-size:10.5px">Lv.${s.lv}</span> <i style="font-style:normal;color:${T.col};font-size:10px">${T.nm} ${T.star}</i></b><span>${DATA.skillDesc(s.id, s.lv)} · CD ${sk.cd}</span></div><i class="ii">i</i></button>`; }).join('');
+    /* 진·영원의 어둠 — 영구 흡수한 고유 능력 (캐릭터 시트에 개수·목록 표시) */
+    const ab = Array.isArray(r.absorbed)? r.absorbed : [];
+    const abHtml = ab.length ? `<div class="absorbBlock" id="absorbBlock"><div class="abHead"><b>◈ 영구 흡수한 능력 ${ab.length}개</b><small>진·영원의 어둠 — 이번 등반 내내 영구 적용</small></div>${ab.map(q=>`<div class="abRow${isForbidden(q.k)?' fg':''}"><b>${isForbidden(q.k)? '<span class="fgBadge">금기</span> ':''}◆ ${kwChip(q.nm, uniqKw(q), 'uniqKw')}</b><span>${q.desc||''}</span></div>`).join('')}</div>` : '';
     out += `<h3 id="charSec" style="margin-top:12px"><span>캐릭터</span></h3>
     <div class="kvList">
       <div class="kv"><span>이름</span><b>${r.nm} · ${DATA.JOB_MAP[r.job].nm} Lv.${r.lv}</b></div>
@@ -3979,8 +4216,10 @@ function htmlMenuSheet(){
       <div class="kv"><span>근력 / 기량 / 지능 / 신앙</span><b>${Math.round(st.str)} / ${Math.round(st.dex)} / ${Math.round(st.int)} / ${Math.round(st.fai)}</b></div>
       <div class="kv"><span>방어 / 치명타</span><b>${st.def} / ${st.crit.toFixed(1)}%</b></div>
       <div class="kv"><span>층 / 킬 / 영혼석</span><b>${r.floor}층 · ${r.kills} · ◆${fmt(P.souls)}</b></div>
+      ${ab.length? `<div class="kv abCount"><span>영구 흡수한 능력</span><b>${ab.length}개</b></div>`:''}
       ${(r.marks && r.marks.length)? `<div class="kv"><span>변이</span><b>${r.marks.map(m=>m.nm).join(' · ')}</b></div>`:''}
     </div>
+    ${abHtml}
     <h3 style="margin-top:12px;font-size:14px"><span>장비</span></h3>${eqs}
     <h3 style="margin-top:12px;font-size:14px"><span>계약 · 룬</span></h3><div class="eqExtraMenu">${crSlotBtnHtml('contract')}${crSlotBtnHtml('rune')}</div>
     <h3 style="margin-top:12px;font-size:14px"><span>스킬 5칸</span></h3>${sks}
@@ -4013,6 +4252,8 @@ function htmlHelpSheet(){
     <li><b>단말마</b> — 쓰러지는 순간 자기 최대 HP 비례 폭발. 남은 방벽 1개나 <b>단말마 무시</b>로 막는다.</li>
     <li><b>한계돌파</b> — 기본 피해·HP 상한 9,999를 연다. 보유 시 99,999 → (41층·Lv.40+) 999,999 → (81층·Lv.80+) 9,999,999. 상한에 닿으면 <b>9,999! (한계)</b>와 <b>한계돌파!</b> 배너가 터진다.</li>
     <li><b>룰 파괴 옵션</b> — 영원의 어둠 · 드레드노트 · 전능 · 연격 · 단죄 · 시간의 균열 · 흡혈귀 · 불사신. 전설 일부·고유 장비·보스 드롭에서 나오고 장비 2택에서 <b>⚠ 룰 파괴</b>·<b>시너지!</b>로 강조된다.</li>
+    <li><b>금기(Forbidden) 4종</b> — <b style="color:#ff4d6d">진·영원의 어둠</b>(전설·고유 장비를 장착/분해하면 그 고유 능력을 영구 흡수·중첩) · <b style="color:#ff4d6d">일격필살</b>(100% 치명타 ×2.2 · 명중 −20%, 단죄가 있으면 무시) · <b style="color:#ff4d6d">비틀린 시간</b>(25% 확률로 턴이 끝나지 않고 추가 행동, 연속 최대 3회) · <b style="color:#ff4d6d">사신의 낫</b>(적중 시 15% 확률 — 일반·정예 즉사, 보스·재앙은 최대 HP 12% 추가 피해). 고유(★★★★★) 장비에만 아주 드물게 나오고 <b>금기</b> 진홍·황금 배지로 표시된다.</li>
+    <li><b>원작 전설의 무구 12종</b> — 왕의 길 · 혼을 먹는 자 · 계시 · 보호막 유지 · 폭풍우(금기) · 신의 속도 · 위엄 · 용신 · 폭풍 · 독의 달인 · 혈기왕성(금기) · 쓰나미. 전설·고유 장비에 붙는다.</li>
     <li>중독·출혈·석화(3중첩→기절)·반사·흡혈·추적(회피 무시)·불굴(치명상 1회 HP 1 생존)이 작동한다.</li>
     <li><b>룰 파괴 고유 패시브</b> — <b>용의 화염</b>(근력 스킬마다 방어 무시 추가 고정 피해) · <b>부정한 피</b>(중독 피해 대신 HP 회복) · <b>역경</b>(HP 낮을수록 쿨타임 감소) · <b>눈에는 눈</b>(피격 시 반격) · <b>광전사</b>(주는 딜 ×2 · 받는 딜 ×2) · <b>초월 치유</b>(넘친 회복 → 보호막) · <b>불사</b>(전투 1회 치명상 버팀). 주황 글자로 표시되며 누르면 설명이 뜬다.</li>
     <li>위력은 스탯(근력·기량·지능·신앙)에 비례하고, 방어는 피해를 100/(100+방어) 비율로 줄인다.</li>
@@ -4146,17 +4387,25 @@ function hideKwPop(){ const pop = document.getElementById('kwPop'); if(pop) pop.
 /* ═══════════ 액션 ═══════════ */
 function doLootTake(){
   const L = G.loot; if(!L) return;
+  const hadTED = hasTrueEternalDark();              // 교체 전에 이미 진·영원의 어둠을 갖고 있었는지
   G.run.equip[L.item.slot] = L.item;
   const st = totalStats(); if(G.run.hp > st.hpMax) G.run.hp = st.hpMax;
-  SFX.levelup(); toast(`장착: ${L.item.nm}`);
+  /* 진·영원의 어둠 — 장착한 전설·고유 장비의 고유 능력을 G.run.absorbed에 영구 흡수 */
+  const absN = absorbUniqueItem(L.item, hadTED || hasTrueEternalDark());
+  SFX.levelup();
+  toast(absN>0? `장착: ${L.item.nm} · 고유 능력 ${absN}개 영구 흡수` : `장착: ${L.item.nm}`);
+  if(absN>0){ banner('진·영원의 어둠', 'gold', 0.8); }
   G.loot = null; clearAutoTimer();
   runQueue();
 }
 function doLootKeep(){
   const L = G.loot; if(!L) return;
+  /* 진·영원의 어둠 — 분해하는 전설·고유 장비의 고유 능력도 영구 흡수된다 */
+  const absN = absorbUniqueItem(L.item);
   const dis = disenchantValue(L.item);
   P.souls += dis; G.run.souls += dis; saveSouls(); SFX.coin();
-  toast(`분해 +${dis} ◆`);
+  toast(absN>0? `분해 +${dis} ◆ · 고유 능력 ${absN}개 영구 흡수` : `분해 +${dis} ◆`);
+  if(absN>0){ banner('진·영원의 어둠', 'gold', 0.8); }
   G.loot = null; clearAutoTimer();
   runQueue();
 }
@@ -4202,7 +4451,7 @@ const ACT = {
     const i = parseInt(d.i, 10); const sl = SLOTS[i];
     if(!(i>=0 && i<SLOT_N) || !sl || !sl.run || !sl.tree){ toast('이어갈 등반이 없다'); return; }
     const cp = JSON.parse(JSON.stringify(sl));
-    G.slot = i; G.run = cp.run; G.tree = cp.tree;
+    G.slot = i; G.run = normalizeRun(cp.run); G.tree = cp.tree;
     if(!G.tree.pv) G.tree.pv = null;
     G.battle = null; G.loot = null; G.skPick = null; G.event = null; G.queue = []; G.bonfireSub = null; G.dice = null;
     G.autoPaused = false; G.autoHold = false; G.abandonArm = false;
@@ -4220,7 +4469,7 @@ const ACT = {
     const sl = SLOTS[i];
     if(sl && sl.run && sl.tree){
       const cp = JSON.parse(JSON.stringify(sl));
-      G.slot = i; G.run = cp.run; G.tree = cp.tree;
+      G.slot = i; G.run = normalizeRun(cp.run); G.tree = cp.tree;
       G.scr = 'room'; SFX.click(); render(); checkAutoRoom();
       toast(`${i+1}번 슬롯 — ${DATA.JOB_MAP[G.run.job].nm} Lv.${G.run.lv} · ${G.run.floor}층`);
     } else {
@@ -4324,6 +4573,7 @@ const ACT = {
       await wait(320);
       G.battle = null;
       G.run.hp = Math.max(1, b.hp);
+      G.run.savedShield = b.keepShield ? Math.max(0, Math.round(b.shield||0)) : 0;
       G.queue = [];
       finishRoom();
     } else {

@@ -1,5 +1,5 @@
 /* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응) */
-const CACHE = 'buried-tower-v5-4';
+const CACHE = 'buried-tower-v5-5';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',

@@ -280,6 +280,24 @@ DATA.UNIQUES = [
   {k:'timeRift', nm:'시간의 균열', w:4, minRar:2, rb:true, desc:'모든 스킬 쿨다운 −1 (최소 0 — CD 0 폭주 가능)'},
   {k:'vampire', nm:'흡혈귀', w:5, minRar:2, rb:true, desc:v=>'가하는 피해의 '+v+'% 흡혈 (넘친 회복은 초월 치유와 시너지)'},
   {k:'immortal', nm:'불사신', w:3, minRar:2, rb:true, desc:'전투당 1회 치명상을 HP 1로 되살아나고 다음 턴 주는 피해 ×2'},
+  /* ── 금기(Forbidden) — 초고유 4종: w:1 · minRar:3 · forbidden:true (전설·고유 장비에서만 아주 드물게) ── */
+  {k:'trueEternalDark', nm:'진·영원의 어둠', w:1, minRar:3, rb:true, forbidden:true, desc:'전설·고유 장비를 장착하거나 분해하면 그 고유 능력을 영구히 흡수한다 (이번 등반 내내 중첩 · 최대 24종)'},
+  {k:'oneShotAim', nm:'일격필살', w:1, minRar:3, rb:true, forbidden:true, desc:'모든 공격이 100% 치명타(×2.2) — 대가로 명중 −20% (단죄가 있으면 빗나감 무시)'},
+  {k:'warpedTime', nm:'비틀린 시간', w:1, minRar:3, rb:true, forbidden:true, desc:'스킬 사용 후 25% 확률로 턴이 끝나지 않고 한 번 더 행동한다 (연속 최대 3회)'},
+  {k:'reapersScythe', nm:'사신의 낫', w:1, minRar:3, rb:true, forbidden:true, desc:'공격 적중 시 15% 확률 — 일반·정예는 즉사, 보스·재앙은 최대 HP 12% 추가 피해(방어 무시 · 피해 상한 적용)'},
+  /* ── 원작 베리드본즈 '전설의 무구' 12종 ── */
+  {k:'kingsRoad', nm:'왕의 길', w:2, minRar:3, rb:true, desc:'모든 방의 효과 무효화 — 어둠·수몰·봉인·화염·결계의 페널티를 무시한다'},
+  {k:'soulEater', nm:'혼을 먹는 자', w:2, minRar:3, rb:true, desc:'적을 죽일 때마다 HP를 전부 회복한다'},
+  {k:'revelation', nm:'계시', w:2, minRar:3, rb:true, desc:'체력을 회복하면 회복한 만큼의 성스러운 피해를 적에게 입힌다(방어 무시)'},
+  {k:'keepShield', nm:'보호막 유지', w:3, minRar:3, rb:true, desc:'전투가 끝나도 보호막이 유지되어 다음 전투로 이어진다'},
+  {k:'tempest', nm:'폭풍우', w:2, minRar:3, rb:true, forbidden:true, desc:'적과 자신의 대기 시간이 항상 1이 된다 — 모든 스킬 쿨타임 최대 1턴'},
+  {k:'godSpeed', nm:'신의 속도', w:3, minRar:3, rb:true, desc:'턴 종료 시 무작위 기술 하나의 대기 시간이 1 줄어든다'},
+  {k:'majesty', nm:'위엄', w:3, minRar:3, rb:true, desc:'적에게 직접 가하는 피해와 받는 피해가 절반이 된다'},
+  {k:'dragonGod', nm:'용신', w:2, minRar:3, rb:true, desc:'자신의 반사 수치에 비례해 가하는 피해가 증가한다 (+반사% × 1.2)'},
+  {k:'stormSlash', nm:'폭풍', w:3, minRar:3, rb:true, desc:'적에게 피해를 입힐 때마다 적 방어 감소가 10%씩 누적된다 (최대 60%)'},
+  {k:'poisonMaster', nm:'독의 달인', w:3, minRar:3, rb:true, desc:'적에게 주는 중독·출혈 지속 피해가 두 배가 된다'},
+  {k:'vigorous', nm:'혈기왕성', w:2, minRar:3, rb:true, forbidden:true, desc:'HP가 35% 이하일 때 스킬을 쓰면 전투당 1회 HP를 완전히 회복한다'},
+  {k:'tsunami', nm:'쓰나미', w:2, minRar:3, rb:true, desc:'쿨다운 5 이상인 스킬을 쓰면 방어 무시 추가 일격(공격력 150%)이 터진다'},
 ];
 
 /* 고유 효과 → 키워드 사전 키 */
@@ -288,6 +306,10 @@ DATA.UNIQ_KW = {
   firstStrike:'선제', unyielding:'불굴', dragonFlame:'용의 화염', unholyBlood:'부정한 피', adversity:'역경',
   eyeForEye:'눈에는 눈', berserk:'광전사', transcendentHeal:'초월 치유', undying:'불사',
   eternalDark:'영원의 어둠', dreadnote:'드레드노트', omnipotence:'전능', comboStrike:'연격', condemn:'단죄', timeRift:'시간의 균열', vampire:'흡혈귀', immortal:'불사신',
+  trueEternalDark:'진·영원의 어둠', oneShotAim:'일격필살', warpedTime:'비틀린 시간', reapersScythe:'사신의 낫',
+  kingsRoad:'왕의 길', soulEater:'혼을 먹는 자', revelation:'계시', keepShield:'보호막 유지', tempest:'폭풍우',
+  godSpeed:'신의 속도', majesty:'위엄', dragonGod:'용신', stormSlash:'폭풍', poisonMaster:'독의 달인',
+  vigorous:'혈기왕성', tsunami:'쓰나미',
 };
 
 /* 키워드 툴팁 사전 — 짧은 배지를 톡 누르면 이 설명이 뜬다 */
@@ -306,6 +328,24 @@ DATA.KEYWORDS = {
   '시간의 균열': {col:'#ffb347', desc:'모든 스킬 쿨다운 −1. 가속·현자의 룬과 겹치면 쿨다운 0 폭주가 가능하다.'},
   '흡혈귀': {col:'#ffb347', desc:'가하는 피해의 30%만큼 HP를 회복한다. 초월 치유와 겹치면 넘친 회복이 보호막이 된다.'},
   '불사신': {col:'#ffb347', desc:'전투당 1회 치명상을 HP 1로 버티고 부활하며, 다음 턴 주는 피해가 2배가 된다.'},
+  /* ── 금기 능력 4종 (진홍·황금) ── */
+  '진·영원의 어둠': {col:'#ff4d6d', fg:true, desc:'금기 — 전설·고유 장비를 장착하거나 분해하면 그 고유 능력을 G.run.absorbed에 영구히 흡수한다. 이번 등반 내내 현재 장비와 겹쳐 중첩된다(최대 24종 · 같은 키는 값만 갱신).'},
+  '일격필살': {col:'#ff4d6d', fg:true, desc:'금기 — 모든 공격이 100% 치명타(피해 ×2.2)로 터진다. 대가로 명중률 −20%. 단죄(condemn)가 있으면 빗나감 페널티를 무시한다.'},
+  '비틀린 시간': {col:'#ff4d6d', fg:true, desc:'금기 — 스킬 사용 후 25% 확률로 적이 반격하지 못하고 플레이어가 즉시 한 번 더 행동한다. 연속 추가 행동은 최대 3회까지.'},
+  '사신의 낫': {col:'#ff4d6d', fg:true, desc:'금기 — 공격 적중 시 15% 확률로 일반·정예 적을 즉사시킨다. 보스·재앙에게는 대신 최대 HP의 12%를 방어 무시 추가 피해로 입힌다(피해 상한 적용).'},
+  /* ── 원작 '전설의 무구' 12종 ── */
+  '왕의 길': {col:'#ffb347', desc:'모든 방의 효과 무효화 — 어둠(명중 −20%·정보 은폐)·수몰(쿨타임 증가)·봉인(스킬 봉인)·화염(화상)·결계(적 방벽)의 페널티를 모두 무시한다.'},
+  '혼을 먹는 자': {col:'#ffb347', desc:'적을 죽일 때마다 HP를 최대 HP까지 전부 회복한다. 단말마 폭발이 지나간 뒤에 회복된다.'},
+  '계시': {col:'#ffb347', desc:'HP를 회복할 때마다 회복한 만큼의 성스러운 피해를 적에게 입힌다(방어 무시 · 피해 상한 적용). 흡혈·회복 스킬과 시너지.'},
+  '보호막 유지': {col:'#ffb347', desc:'전투가 끝나도 남은 보호막이 사라지지 않고 다음 전투로 이어진다.'},
+  '폭풍우': {col:'#ff4d6d', fg:true, desc:'금기 — 적과 자신의 대기 시간이 항상 1이 된다. 모든 스킬 쿨타임이 최대 1턴으로 묶여 스킬을 연달아 퍼붓는다.'},
+  '신의 속도': {col:'#ffb347', desc:'턴이 끝날 때마다 쿨타임이 남은 무작위 기술 하나의 대기 시간이 1 줄어든다.'},
+  '위엄': {col:'#ffb347', desc:'적에게 직접 가하는 피해와 적에게 받는 피해가 모두 절반(×0.5)이 된다.'},
+  '용신': {col:'#ffb347', desc:'자신의 반사 수치에 비례해 가하는 피해가 증가한다 — 피해 ×(1 + 반사% × 1.2).'},
+  '폭풍': {col:'#ffb347', desc:'적에게 피해를 입힐 때마다 적의 방어 감소가 10%씩 누적된다(최대 60%).'},
+  '독의 달인': {col:'#ffb347', desc:'적에게 주는 중독·출혈 지속 피해가 두 배가 된다.'},
+  '혈기왕성': {col:'#ff4d6d', fg:true, desc:'금기 — HP가 35% 이하일 때 스킬을 쓰면 전투당 1회 HP를 완전히 회복한다.'},
+  '쓰나미': {col:'#ffb347', desc:'쿨다운 5 이상인 스킬을 쓰면 공격력 150%의 방어 무시 추가 일격이 터진다.'},
   '불굴': {col:'#ffd166', desc:'전투당 1회, 치명상을 HP 1로 버티고 살아남는다.'},
   '선제': {col:'#58c7e0', desc:'턴을 넘기지 않고 바로 발동한다. 한 턴에 최대 2회.'},
   '중독': {col:'#7fd85a', desc:'매 턴 중첩×유닛 피해를 입고 중첩이 1씩 준다.'},
