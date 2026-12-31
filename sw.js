@@ -1,9 +1,10 @@
 /* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응) */
-const CACHE = 'buried-tower-v5-5';
+const CACHE = 'buried-tower-v5-6';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
-  './js/fx.js', './js/game.js', './icons/icon-192.png', './icons/icon-512.png',
+  './js/fx.js', './js/game.js', './audio/bgm_dungeon.mp3', './audio/bgm_boss.mp3',
+  './icons/icon-192.png', './icons/icon-512.png',
   './img/bg_stage.webp', './img/bg_tower.webp', './img/el_holy.webp', './img/el_magic.webp',
   './img/el_physical.webp', './img/el_pierce.webp', './img/el_poison.webp', './img/foe_armor.webp',
   './img/foe_bat.webp', './img/foe_duke.webp', './img/foe_eldritch.webp', './img/foe_ghoul.webp',

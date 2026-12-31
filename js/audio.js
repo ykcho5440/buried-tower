@@ -72,7 +72,7 @@ const BGM = (() => {
       if(a._target === 0 && a._fade <= 0.001 && !a.paused){
         try{ a.pause(); }catch(e){}
       }
-      const v = clamp01(a._vol * a._fade * duckMul);
+      const v = on ? clamp01(a._vol * a._fade * duckMul) : 0;
       if(Math.abs(a.volume - v) > 0.002){ try{ a.volume = v; }catch(e){} }
     }
     if(duckMul < 1){

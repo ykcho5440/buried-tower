@@ -87,6 +87,7 @@ const P = {
   corpses: LS.get('bt_corpses_v1', []),
   stats: LS.get('bt_stats_v1', {best:0, runs:0, kills:0}),
   sound: LS.get('bt_sound_v1', true),
+  bgm: LS.get('bt_bgm_v1', true),
   autoCfg: loadAutoCfg(),
   regions: LS.get('bt_regions_v1', {unlocked:['crypt']}),
   contracts: LS.get('bt_contracts_v1', {owned:{}}),
@@ -2697,6 +2698,23 @@ function render(){
   S.scrollTop = 0;
   if(G.scr==='battle') updateBattleHud();
   else updateDangerVig(null);
+  syncBgmScene();
+}
+/* v5-6 — 장면별 BGM 전환: title(던전 곡 · 잔잔) / dungeon / boss(보스·재앙) / dead(사망) */
+function syncBgmScene(){
+  try{
+    if(typeof SFX === 'undefined' || !SFX.setScene) return;
+    if(G.scr === 'death'){ SFX.setScene('dead'); return; }
+    if(G.scr === 'title'){ SFX.setScene('title'); return; }
+    const b = G.battle;
+    if(G.scr === 'battle' && b && !b.over){
+      const ek = b.e && b.e.kind;
+      const boss = !!(b.mods && b.mods.boss) || ek === 'boss' || ek === 'calamity' || !!(b.room && b.room.type === 'boss');
+      SFX.setScene(boss ? 'boss' : 'dungeon');
+      return;
+    }
+    SFX.setScene('dungeon');
+  }catch(e){}
 }
 
 function slotCardHtml(i, opts){
@@ -2737,7 +2755,7 @@ function htmlTitle(){
     <div class="tower-bg">${ART.towerBg()}</div>
     <div class="titleTop">
       <div class="soulPill">${ART.soul}<b>${fmt(P.souls)}</b><span style="font-size:10px;color:#9c92aa">영혼석</span></div>
-      <button class="tb-btn" data-act="toggleSound" aria-label="사운드">${P.sound? '🔊':'🔇'}</button>
+      <button class="tb-btn" data-act="toggleSound" aria-label="사운드">${(P.sound||P.bgm)? '🔊':'🔇'}</button>
     </div>
     <div class="titleMain">
       <div class="skull">${ART.titleSkull}</div>
@@ -4190,7 +4208,8 @@ function htmlMenuSheet(){
     <button class="btn gold" data-act="menuCodex"><b>도감</b><small>발견 ${codexStats().pct}%</small></button>
     <button class="btn teal" data-act="menuRegions"><b>지역 이동</b><small>재파밍</small></button>
   </div>
-  <div class="tglRow"><div>사운드<small>효과음 온/오프</small></div><div class="switch ${P.sound?'on':''}" data-act="toggleSound"><i></i></div></div>
+  <div class="tglRow"><div>효과음<small>검격·치명타·방벽·보스종·단말마 — 효과음 온/오프</small></div><div class="switch ${P.sound?'on':''}" data-act="toggleSound"><i></i></div></div>
+  <div class="tglRow"><div>배경음악<small>던전 앰비언트·보스 격전 — 다크판타지 BGM 온/오프</small></div><div class="switch ${P.bgm?'on':''}" data-act="toggleBgm"><i></i></div></div>
   <div class="tglRow"><div>보스에서 멈춤<small>켜면 보스 전투에 들어갈 때 자동을 일시정지한다(기본 꺼짐 — 보스도 자동)</small></div><div class="switch ${P.autoCfg.stopBoss?'on':''}" data-act="toggleAutoCfg" data-k="stopBoss"><i></i></div></div>
   <div class="tglRow"><div>방 자동 이동<small>켜면 방·이벤트·화톳불·제단·시체를 자동으로 고른다(기본 꺼짐 — 내가 직접 고름)</small></div><div class="switch ${!P.autoCfg.stopRoom?'on':''}" data-act="toggleAutoCfg" data-k="stopRoom"><i></i></div></div>
   <div class="tglRow"><div>장비 자동 분해<small>켜면 장비 2택을 자동으로 고른다(기본 꺼짐 — 내가 직접 고름)</small></div><div class="switch ${!P.autoCfg.stopLoot?'on':''}" data-act="toggleAutoCfg" data-k="stopLoot"><i></i></div></div>
@@ -4508,6 +4527,14 @@ const ACT = {
   closeSheet(){ closeSheet(); },
   toggleSound(){
     P.sound = !P.sound; LS.set('bt_sound_v1', P.sound); SFX.setOn(P.sound); SFX.click();
+    refreshSheet();
+    if(G.scr==='title') render();
+  },
+  /* v5-6 — 배경음악(BGM) 온/오프 (bt_bgm_v1) */
+  toggleBgm(){
+    P.bgm = !P.bgm; LS.set('bt_bgm_v1', P.bgm);
+    if(SFX.bgm && SFX.bgm.setOn) SFX.bgm.setOn(P.bgm);
+    SFX.click();
     refreshSheet();
     if(G.scr==='title') render();
   },
@@ -4856,9 +4883,14 @@ function onClick(ev){
 }
 function init(){
   SFX.setOn(P.sound);
+  if(SFX.bgm && SFX.bgm.setOn) SFX.bgm.setOn(P.bgm);
   document.documentElement.style.setProperty('--spd', String(G.spd));
   document.addEventListener('click', onClick);
-  document.addEventListener('pointerdown', ()=>SFX.unlock(), {once:true});
+  /* v5-6 — 첫 터치에서 AudioContext·BGM 언락(Android 자동재생 규칙). 이후 터치에서도 재개 시도 */
+  const unlockAudio = ()=>{ try{ SFX.unlock(); }catch(e){} };
+  document.addEventListener('pointerdown', unlockAudio, {capture:true, passive:true});
+  document.addEventListener('keydown', unlockAudio);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && P.bgm) unlockAudio(); });
   setInterval(autoWatchdog, 450);
   // 저장된 슬롯 현황만 기록 (기본값 덮어쓰기 금지)
   G.savedRunInfo = SLOTS.map(s=>s && s.run ? s.run : null);
