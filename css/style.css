@@ -417,6 +417,11 @@ button,[data-act]{touch-action:manipulation;-webkit-user-select:none;user-select
 .itemCard ul li b{color:#fff;}
 .itemCard ul li.up b{color:#8fe89d;}
 .itemCard ul li.down b{color:#ff9e9e;}
+/* 희귀 %% 부가 옵션(stPct) 한 줄 — 은은한 금빛 */
+.itemCard ul li.pct span{color:#d8c48e;}
+.itemCard ul li.pct b{color:#ffd166;}
+.dstatRow.pctRow span{color:#d8c48e;}
+.dstatRow.pctRow b{color:#ffd166;}
 .itemCard .uniq{font-size:10.5px;line-height:1.35;border:1.5px solid var(--gold);border-radius:8px;background:#2c2208;color:#ffe49a;padding:3px 5px;}
 .itemCard .uniq.p{border-color:var(--purple);background:#231738;color:#dcc0ff;}
 .itemCard .empty{font-size:11px;color:#8a8296;text-align:center;margin-top:32px;}
@@ -845,12 +850,20 @@ button.eqRow:active{transform:scale(.985);filter:brightness(1.2);}
 .roomScreen .curBox .cb-k{font-size:10px;}
 .roomScreen .curBox .cb-ico svg{height:30px;}
 .roomScreen .curBox .cb-nm{font-size:10.5px;}
-.roomScreen .statBox{padding:6px 8px;gap:5px;border-width:2px;border-radius:11px;}
+.roomScreen .statBox{padding:5px 8px;gap:4px;border-width:2px;border-radius:11px;}
 .roomScreen .statBox .sb-name{font-size:13px;}
-.roomScreen .statBox .hpBar{height:22px;}
+.roomScreen .statBox .hpBar{height:21px;}
 .roomScreen .statBox .hpBar>span{font-size:12px;}
-.roomScreen .statBox .xpBar{height:18px;}
+.roomScreen .statBox .xpBar{height:17px;}
 .roomScreen .statBox .xpBar>span{font-size:11px;}
+/* 방 화면 — 1줄 스탯 바 (근·기·지·신) · 주력 스탯 금색 · 탭하면 캐릭터 시트 */
+.roomScreen .statStrip{position:relative;display:flex;align-items:center;justify-content:space-between;gap:1px;width:100%;min-height:23px;padding:1px 6px;margin:0;border:1.5px solid #37313f;border-radius:7px;background:#0d0b12;color:#b6adc6;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:-.03em;white-space:nowrap;cursor:pointer;box-shadow:inset 0 1px 2px rgba(0,0,0,.5);}
+.roomScreen .statStrip::after{content:'';position:absolute;left:0;right:0;top:-21px;bottom:0;} /* 보이는 높이는 23px, 손가락 터치 영역은 위(xpBar 쪽)까지 합쳐 44px */
+.roomScreen .statStrip:active{filter:brightness(1.4);transform:scale(.985);}
+.roomScreen .statStrip .ssDot{font-style:normal;color:#5b5468;font-weight:400;}
+.roomScreen .statStrip .ssK b{font-weight:800;color:#efe9f7;}
+.roomScreen .statStrip .ssK.main,.roomScreen .statStrip .ssK.main b{color:#ffd166;font-weight:800;text-shadow:0 0 6px rgba(255,202,66,.35);}
+.roomScreen .statStrip .ssGo{font-style:normal;color:#6b6379;font-size:12px;line-height:1;margin-left:1px;}
 .roomScreen .eqRow3{gap:6px;}
 .roomScreen .eqBtn{min-height:48px;padding:4px 5px;gap:5px;border-radius:10px;}
 .roomScreen .eqBtn .eqIco{width:30px;height:30px;flex:0 0 30px;}

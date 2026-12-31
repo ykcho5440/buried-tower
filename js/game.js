@@ -11,6 +11,12 @@ const rint = (a,b)=>Math.floor(rand(a,b+1));
 const pick = arr => arr[Math.floor(Math.random()*arr.length)];
 const pickN = (arr,n)=>{ const c=arr.slice(), o=[]; while(o.length<n && c.length) o.push(c.splice(Math.floor(Math.random()*c.length),1)[0]); return o; };
 const fmt = n => Math.round(n).toLocaleString('ko-KR');
+/* 방 화면 1줄 스탯 바용 — 1만 이상은 만/억으로 줄여 좁은 칸에서도 4개가 넘치지 않게 */
+function fmtStat(n){
+  n = Math.round(n||0); if(n < 10000) return fmt(n);
+  if(n < 100000000){ const v = n/10000; return (v < 10 ? v.toFixed(1).replace(/\.0$/,'') : String(Math.round(v))) + '만'; }
+  const v = n/100000000; return (v < 10 ? v.toFixed(1).replace(/\.0$/,'') : String(Math.round(v))) + '억';
+}
 const r1 = n => Math.round(n*10)/10;
 function weighted(list, wKey){
   wKey = wKey||'w';
@@ -313,11 +319,12 @@ function equipUniq(){
   if(hasED) u.eternalDark = true;
   return u;
 }
-function totalStats(){
+function totalStats(ov){
   const r = G.run; const b = r.base;
   const s = {str:b.str, dex:b.dex, int:b.int, fai:b.fai, def:b.def, hpMax:b.hp, crit: 5 + b.dex*0.12};
+  const eqp = slot => (ov && ov[slot] !== undefined) ? ov[slot] : r.equip[slot];
   for(const slot of ['weapon','armor','acc']){
-    const it = r.equip[slot]; if(!it) continue;
+    const it = eqp(slot); if(!it) continue;
     const st = it.st||{};
     s.str += st.str||0; s.dex += st.dex||0; s.int += st.int||0; s.fai += st.fai||0;
     s.def += st.def||0; s.hpMax += st.hp||0; s.crit += st.crit||0;
@@ -329,12 +336,24 @@ function totalStats(){
     s.crit = r1(s.crit + (mx - b.dex)*0.12);
     s.str = s.dex = s.int = s.fai = mx;
   }
+  /* 장비 %% 부가 옵션(stPct) — 평면 스탯·전능 뒤에 곱연산으로 합산(종류별 합계 %), HP 상한(cap)은 아래에서 그대로 건다 */
+  const pc = {hp:0, str:0, dex:0, int:0, fai:0, def:0};
+  for(const slot of ['weapon','armor','acc']){
+    const it = eqp(slot); const q = it && it.stPct; if(!q) continue;
+    for(const k in pc) if(q[k]) pc[k] += q[k];
+  }
+  if(pc.str) s.str *= 1 + pc.str/100;
+  if(pc.dex) s.dex *= 1 + pc.dex/100;
+  if(pc.int) s.int *= 1 + pc.int/100;
+  if(pc.fai) s.fai *= 1 + pc.fai/100;
+  if(pc.def) s.def *= 1 + pc.def/100;
+  if(pc.hp) s.hpMax *= 1 + pc.hp/100;
   s.hpMax = Math.round(s.hpMax * (1 + lab.hpPct + (cb.hpPct||0)));
   const cap = capTier(lab.limitBreak || eq.limitBreak, r.floor, r.lv).cap;
   s.hpMax = Math.min(s.hpMax, cap);
   s.def = Math.round(s.def);
   s.crit = r1(s.crit + (cb.crit||0) + (rb.crit||0) + (r.critBonus||0));
-  s.lab = lab; s.eq = eq; s.cap = cap; s.cb = cb; s.rb = rb;
+  s.lab = lab; s.eq = eq; s.cap = cap; s.cb = cb; s.rb = rb; s.pct = pc;
   return s;
 }
 
@@ -396,9 +415,13 @@ function genItem(floor, opts){
   const isUnique = rar >= 4;
   const nm = isUnique ? pick(DATA.UNIQUE_ITEMS[slot] || DATA.ITEM_BASES[slot]) : R.pfx + pick(DATA.ITEM_BASES[slot]);
   const j = DATA.JOB_MAP[G.run? G.run.job : 'warrior'];
+  /* 스탯 뽑기 — 45% 직업 주력 스탯(가장 높은 기본 스탯) · 55% 나머지 3종 균등(각 ~18.3%)
+     직업에 묶이지 않아 파밍의 맛은 살리되, 주스탯만 계속 비는 불운한 연속은 줄인다 */
   const wStat = ()=>{
-    const ks=['str','dex','int','fai']; const tot=ks.reduce((a,k)=>a+j.st[k],0);
-    let rr = Math.random()*tot; for(const k of ks){ rr-=j.st[k]; if(rr<=0) return k; } return 'str';
+    const ks=['str','dex','int','fai']; let main = ks[0];
+    for(const k of ks) if((j.st[k]||0) > (j.st[main]||0)) main = k;
+    if(Math.random() < 0.45) return main;
+    return pick(ks.filter(k=>k !== main));
   };
   const st = {};
   const bs = btBase(floor);          // 장비 주스탯도 공용 성장 곡선(1.07^(F-1))을 탄다
@@ -410,6 +433,8 @@ function genItem(floor, opts){
   } else if(slot==='armor'){
     st.hp = Math.round(26 * bs * R.mult * rand(0.85,1.15));
     st.def = Math.round((2 + floor*0.22) * R.mult * 0.55);
+    // 방어구에도 부가 스탯 1종(근·기·지·신) — 무기 주스탯의 약 45% 수준
+    st[wStat()] = Math.max(1, Math.round(1.9 * bs * R.mult * rand(0.85,1.15)));
   } else {
     st.crit = r1((5 + floor*0.45) * R.mult * rand(0.85,1.15));
     st[wStat()] = Math.round(2.73 * bs * R.mult);
@@ -425,6 +450,14 @@ function genItem(floor, opts){
     if(Math.random()<ch) uniq = rollUnique(rar);
   }
   const item = {slot, rar, nm, st, uniq, uniqs};
+  /* 희귀 %% 부가 옵션(stPct) — 기본이 아니라 등급이 높을수록 가끔 붙는다(일반 0 · 희귀 10 · 영웅 22 · 전설 35 · 고유 50%)
+     st · uniq · uniqs 는 건드리지 않고 stPct만 따로 얻는다. 키는 wStat() 편향(근·기·지·신) 또는 hp/def */
+  const pctCh = [0, 0.10, 0.22, 0.35, 0.50][rar] || 0;
+  if(rar >= 1 && Math.random() < pctCh){
+    const rg = [[0,0],[6,10],[10,16],[15,22],[20,30]][rar] || [6,10];
+    const pk = Math.random() < 0.65 ? wStat() : pick(['hp','def']);
+    item.stPct = {[pk]: rint(rg[0], rg[1])};
+  }
   item.score = itemScore(item);
   return item;
 }
@@ -442,13 +475,27 @@ function uniqScore(u){
   if(u.k==='barrier') return 380 * (u.v||1);
   return m[u.k]||200;
 }
+/* %% 부가 옵션(stPct) 점수 환산 — 지금 내 스탯 기준 '같은 양의 평면 스탯'으로 바꾼 뒤 0.4배만 반영(과대평가 방지) */
+function pctScoreParts(it, cur){
+  const q = (it && it.stPct) || {}; const K = 0.4;
+  const o = {hp:0, def:0, str:0, dex:0, int:0, fai:0};
+  if(q.hp) o.hp = (q.hp/100) * (cur.hpMax||0) * 0.9 * K;
+  if(q.def) o.def = (q.def/100) * (cur.def||0) * 3.2 * K;
+  if(q.str) o.str = (q.str/100) * cur.str * cur.str * 0.85 * K;
+  if(q.dex) o.dex = (q.dex/100) * cur.dex * cur.dex * 0.65 * K;
+  if(q.int) o.int = (q.int/100) * cur.int * cur.int * 0.85 * K;
+  if(q.fai) o.fai = (q.fai/100) * cur.fai * cur.fai * 0.85 * K;
+  return o;
+}
 function itemScore(it){
   if(!it) return 0;
   const s = it.st||{};
-  const cur = G.run ? totalStats() : {str:12, dex:12, int:12, fai:12};
+  const cur = G.run ? totalStats() : {str:12, dex:12, int:12, fai:12, hpMax:150, def:6};
   let sc = (s.hp||0)*0.9 + (s.def||0)*3.2;
   sc += (s.str||0)*cur.str*0.85 + (s.dex||0)*cur.dex*0.65 + (s.int||0)*cur.int*0.85 + (s.fai||0)*cur.fai*0.85;
   sc += (s.crit||0)*12;
+  const pp = pctScoreParts(it, cur);
+  sc += pp.hp + pp.def + pp.str + pp.dex + pp.int + pp.fai;
   for(const u of uniqList(it)) sc += uniqScore(u);
   return Math.round(sc);
 }
@@ -508,6 +555,15 @@ function itemLinesHtml(it, cmp){
     const dv = k==='crit'? v.toFixed(1)+'%' : Math.round(v);
     const dd = k==='crit'? (diff>0?'+':'')+diff.toFixed(1)+'%' : (diff>0?'+':'')+Math.round(diff);
     out += `<li class="${cls}"><span>${STAT_NM[k]}</span><b>${dv}${cmp && diff!==0? ` (${dd})`:''}</b></li>`;
+  }
+  /* 희귀 %% 부가 옵션(stPct) — 금빛 한 줄, 비교 시 차이 병기 */
+  const q = it.stPct||{}; const cq = (cmp && cmp.stPct) || {};
+  for(const k of ['hp','str','dex','int','fai','def']){
+    const v = q[k]||0; if(!v) continue;
+    const diff = v - (cq[k]||0);
+    const cls = cmp ? (diff > 0 ? 'up' : (diff < 0 ? 'down' : '')) : '';
+    const dd = diff > 0 ? `+${diff}%` : (diff < 0 ? `−${Math.abs(diff)}%` : '±0%');
+    out += `<li class="pct ${cls}"><span>${STAT_NM[k]} %</span><b>+${v}%${cmp? ` (${dd})`:''}</b></li>`;
   }
   return out || '<li><span>옵션 없음</span><span>—</span></li>';
 }
@@ -2270,13 +2326,10 @@ function uniqExplain(u){
 }
 function statAfterSwap(slot, it){
   if(!G.run) return null;
-  const st = totalStats(); const cur = G.run.equip[slot];
-  const cs = (cur && cur.st) || {}; const ns = it.st||{};
-  const out = {str:st.str, dex:st.dex, int:st.int, fai:st.fai, def:st.def, hpMax:st.hpMax, crit:st.crit};
-  out.str += (ns.str||0)-(cs.str||0); out.dex += (ns.dex||0)-(cs.dex||0); out.int += (ns.int||0)-(cs.int||0); out.fai += (ns.fai||0)-(cs.fai||0);
-  out.def += (ns.def||0)-(cs.def||0); out.hpMax += (ns.hp||0)-(cs.hp||0); out.crit += (ns.crit||0)-(cs.crit||0);
-  out.hpMax = Math.round(out.hpMax); out.crit = r1(out.crit);
-  return out;
+  /* 실제 장착했을 때의 합계(평면 스탯 + stPct 곱연산 + 상한까지) — 바꿔 끼운 장비로 totalStats 를 다시 계산 */
+  const ov = {}; ov[slot] = it;
+  const t = totalStats(ov);
+  return {str:t.str, dex:t.dex, int:t.int, fai:t.fai, def:t.def, hpMax:t.hpMax, crit:t.crit};
 }
 function itemDetailHtml(it, opts){
   opts = opts||{};
@@ -2291,6 +2344,11 @@ function itemDetailHtml(it, opts){
     else if(nowMap && after) em = `장착 시 ${k==='crit'? after[k].toFixed(1)+'%' : Math.round(after[k])}`;
     else if(opts.cmp){ const ov = (opts.cmp.st||{})[k]||0; const d = v-ov; em = `비교 ${k==='crit'? ov.toFixed(1)+'%' : Math.round(ov)} (${d>=0?'+':''}${k==='crit'? d.toFixed(1)+'%' : Math.round(d)})`; }
     return `<div class="dstatRow"><span>${STAT_NM[k]}</span><b>${dv}</b><em>${em}</em></div>`;
+  }).join('') + ['hp','str','dex','int','fai','def'].filter(k=>(it.stPct||{})[k]).map(k=>{
+    const v = (it.stPct||{})[k];
+    let em = opts.equipped ? '적용 중 (곱연산)' : '장착 시 곱연산';
+    if(opts.cmp){ const ov = ((opts.cmp.stPct||{})[k])||0; const d = v-ov; em = `비교 ${ov}% (${d>=0?'+':'−'}${Math.abs(d)}%)`; }
+    return `<div class="dstatRow pctRow"><span>${STAT_NM[k]} %</span><b>+${v}%</b><em>${em}</em></div>`;
   }).join('');
   const us = uniqList(it);
   const isU = it.rar >= 4;
@@ -3007,6 +3065,11 @@ function htmlRoom(){
   const curBox = `<div class="curBox"><span class="cb-k">현재 위치</span><div class="cb-ico">${cur? ART.roomCardIcon(cur.tags, cur) : ART.room('gate')}</div><div class="cb-nm" style="font-size:10.5px">${cur? roomName(cur) : '진입로'}</div></div>`;
   const hpPct = clamp(r.hp / st.hpMax * 100, 0, 100);
   const xpNeed = xpNext(r.lv), xpPct = clamp(r.xp/xpNeed*100, 0, 100);
+  /* ── 1줄 스탯 바 (근·기·지·신) — 주력 스탯은 금색 강조, 탭하면 캐릭터 시트 ── */
+  const mainSk = jobMainStatKey();
+  const statStrip = `<button class="statStrip" data-act="statSheet" aria-label="스탯 자세히 보기 — 근력 ${fmt(Math.round(st.str))} · 기량 ${fmt(Math.round(st.dex))} · 지능 ${fmt(Math.round(st.int))} · 신앙 ${fmt(Math.round(st.fai))}">` +
+    [['str','근'],['dex','기'],['int','지'],['fai','신']].map(([k,lb])=>`<span class="ssK${k===mainSk?' main':''}">${lb} <b>${fmtStat(st[k])}</b></span>`).join('<i class="ssDot">·</i>') +
+    `<i class="ssGo">›</i></button>`;
   const heroSkills = r.skills.map(s=>{
     const sk = DATA.SKILLS[s.id]; const T = DATA.tierOf(sk);
     return `<span class="hs-ic tier-${T.k}" style="border-color:${T.col}" aria-label="${sk.nm} ${T.nm}">${ART.skillIcon(sk)}</span>`;
@@ -3042,6 +3105,7 @@ function htmlRoom(){
           <div class="sb-name"><b>${r.nm} <span>Lv.${r.lv}</span></b><em style="font-style:normal;font-size:10px;color:#9c92aa">${DATA.JOB_MAP[r.job].nm}</em></div>
           <div class="hpBar"><i style="width:${hpPct}%"></i><span>${fmt(r.hp)}/${fmt(st.hpMax)}</span></div>
           <div class="xpBar"><i style="width:${xpPct}%"></i><span>Exp ${xpPct.toFixed(1)}%</span></div>
+          ${statStrip}
         </div>
       </div>
       <div class="eqRow3">${eqButtons}</div>
@@ -3295,9 +3359,10 @@ function showLoot(item, src){
 /* ── 장비 점수 구성 요소 — 판정 이유 한 줄 설명용 ── */
 function itemScoreParts(it){
   const s = it.st||{};
-  const cur = G.run ? totalStats() : {str:12, dex:12, int:12, fai:12};
-  const w = {hp:(s.hp||0)*0.9, def:(s.def||0)*3.2, str:(s.str||0)*cur.str*0.85, dex:(s.dex||0)*cur.dex*0.65,
-             int:(s.int||0)*cur.int*0.85, fai:(s.fai||0)*cur.fai*0.85, crit:(s.crit||0)*12};
+  const cur = G.run ? totalStats() : {str:12, dex:12, int:12, fai:12, hpMax:150, def:6};
+  const pp = pctScoreParts(it, cur);
+  const w = {hp:(s.hp||0)*0.9 + pp.hp, def:(s.def||0)*3.2 + pp.def, str:(s.str||0)*cur.str*0.85 + pp.str, dex:(s.dex||0)*cur.dex*0.65 + pp.dex,
+             int:(s.int||0)*cur.int*0.85 + pp.int, fai:(s.fai||0)*cur.fai*0.85 + pp.fai, crit:(s.crit||0)*12};
   const uq = uniqList(it);
   return {w, uqC: uq.reduce((a,u)=>a+uniqScore(u),0), uqN: uq.length};
 }
@@ -3326,6 +3391,19 @@ function lootWhy(it, old){
       let tx = k==='crit' ? `치명타 +${dv.toFixed(1)}%` : `${STAT_NM[k]} +${Math.round(dv)}`;
       if(k === main) tx = `주 스탯(${STAT_NM[k]}) +${Math.round(dv)}`;
       stats.push({ds, tx});
+    }
+  }
+  /* %% 부가 옵션(stPct) 우위도 한 줄 이유로 */
+  const wp = win.stPct||{}, lp = lose.stPct||{};
+  for(const k of ['str','dex','int','fai','def','hp']){
+    const dvp = (wp[k]||0) - (lp[k]||0);
+    if(dvp > 0){
+      const ds = WA.w[k] - WB.w[k];
+      if(ds > 0){
+        let tx = `${STAT_NM[k]} +${dvp}%`;
+        if(k === main) tx = `주 스탯(${STAT_NM[k]}) +${dvp}%`;
+        stats.push({ds, tx});
+      }
     }
   }
   stats.sort((a,b)=>b.ds-a.ds);
@@ -3822,7 +3900,7 @@ function htmlMenuSheet(){
     }).join('');
     const sks = r.skills.map((s,i)=>{ const sk = DATA.SKILLS[s.id]; const el = DATA.ELS[sk.el]; const T = DATA.tierOf(sk);
       return `<button class="eqRow" data-act="skillInfo" data-i="${i}" aria-label="${sk.nm} 자세히 보기"><div class="eq-ico" style="border:1.5px solid ${T.col};border-radius:8px;padding:4px">${ART.skillIcon(sk)}</div><div class="eq-tx"><b style="color:${el.col}">${i+1}. ${sk.nm} <span style="color:#f0c250;font-size:10.5px">Lv.${s.lv}</span> <i style="font-style:normal;color:${T.col};font-size:10px">${T.nm} ${T.star}</i></b><span>${DATA.skillDesc(s.id, s.lv)} · CD ${sk.cd}</span></div><i class="ii">i</i></button>`; }).join('');
-    out += `<h3 style="margin-top:12px"><span>캐릭터</span></h3>
+    out += `<h3 id="charSec" style="margin-top:12px"><span>캐릭터</span></h3>
     <div class="kvList">
       <div class="kv"><span>이름</span><b>${r.nm} · ${DATA.JOB_MAP[r.job].nm} Lv.${r.lv}</b></div>
       <div class="kv"><span>HP / 상한</span><b>${fmt(r.hp)} / ${fmt(st.hpMax)} ${st.cap>9999? '(한계돌파)':''}</b></div>
@@ -3841,6 +3919,8 @@ function htmlMenuSheet(){
 function itemPlain(it){
   const s = it.st||{}; const P2 = [];
   for(const k of ['hp','str','dex','int','fai','def','crit']){ if(s[k]) P2.push(`${STAT_NM[k]} ${k==='crit'? s[k].toFixed(1)+'%' : Math.round(s[k])}`); }
+  const q = it.stPct||{};
+  for(const k of ['hp','str','dex','int','fai','def']){ if(q[k]) P2.push(`${STAT_NM[k]} +${q[k]}%`); }
   return P2.join(' · ') || '옵션 없음';
 }
 function htmlHelpSheet(){
@@ -4063,6 +4143,13 @@ const ACT = {
   },
   help(){ openSheet('help'); },
   menu(){ G.abandonArm=false; openSheet('menu'); },
+  /* 방 스탯 바 탭 — 캐릭터 시트(근력·기량·지능·신앙)를 바로 보여준다 */
+  statSheet(){
+    if(!G.run) return;
+    SFX.click(); openSheet('menu');
+    const sec = document.getElementById('charSec'), sh = $('#sheet');
+    if(sec && sh) sh.scrollTop = Math.max(0, sec.offsetTop - 12);
+  },
   closeSheet(){ closeSheet(); },
   toggleSound(){
     P.sound = !P.sound; LS.set('bt_sound_v1', P.sound); SFX.setOn(P.sound); SFX.click();
