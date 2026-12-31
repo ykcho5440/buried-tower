@@ -1,6 +1,7 @@
 /* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응)
-   v5-11: 코드(HTML·JS·CSS·manifest)는 network-first — 업데이트 즉시 반영 · 미디어(webp·mp3·png)는 cache-first */
-const CACHE = 'buried-tower-v5-11';
+   v5-11: 코드(HTML·JS·CSS·manifest)는 network-first — 업데이트 즉시 반영 · 미디어(webp·mp3·png)는 cache-first
+   v5-12: 밸런스 조임(btV512Mul ×1.25~1.38) — 캐시 이름만 갱신 */
+const CACHE = 'buried-tower-v5-12';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
@@ -24,7 +25,7 @@ const ASSETS = [
   './img/skills_c.webp', './img/skills_d.webp', './img/title_skull.webp', './img/ui_soul.webp',
 ];
 
-/* 캐시 키는 쿼리스트링(?v=5.11)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
+/* 캐시 키는 쿼리스트링(?v=5.12)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
 function canon(url){
   try{ const u = new URL(url, self.location.href); u.search = ''; u.hash = ''; return u.href; }catch(e){ return url; }
 }

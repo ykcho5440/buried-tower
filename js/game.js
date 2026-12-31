@@ -197,6 +197,17 @@ function btFloorMul(F){
   if(F <= 100) return 1.50;
   return 1.65;
 }
+/* v5-12 — 5부위(무기·투구·방어구·장갑·장신구) 확장으로 완화된 난이도를 상쇄하는 조임 배율.
+   1층 1.25 → 20층 1.30(선형) → 21~40층 1.32 → 41~70층 1.34 → 71~100층 1.36 → 101층+ 1.38.
+   적·정예·재앙·보스(그리고 떠돌이 시체)의 HP·ATK에만 곱한다 — DEF와 순서(일반<정예<재앙<보스)는 그대로. */
+function btV512Mul(F){
+  F = Math.max(1, F || 1);
+  if(F <= 20) return Math.round((1.25 + (F - 1) * (0.05 / 19)) * 1000) / 1000;
+  if(F <= 40) return 1.32;
+  if(F <= 70) return 1.34;
+  if(F <= 100) return 1.36;
+  return 1.38;
+}
 function poisonUnit(floor){ return 3 * btScale(floor); }
 function bleedUnit(floor){ return 4 * btScale(floor); }
 /* 레벨업 1회 성장분 — 구 세이브의 비정상 레벨도 층+3 이상으로 폭주하지 않게 층 기준으로 상한 */
@@ -829,7 +840,7 @@ function genEnemy(F, kind){
   const near = eligible.filter(m=>m.min > F-25);
   if(near.length) eligible = near;
   const base = weighted(eligible);
-  const s = btScale(F) * btFloorMul(F);      // v5-7 — 21~100+층 적 HP·ATK 상향
+  const s = btScale(F) * btFloorMul(F) * btV512Mul(F);      // v5-7 — 21~100+층 적 HP·ATK 상향 · v5-12 — 5부위 확장 상쇄(×1.25~1.38)
   const traits = {};
   let nm = base.nm; const trNames = [];
   let hpM = 1, atkM = 1, defM = 1, defAdd = 0, rarBonus = 0;
@@ -870,7 +881,7 @@ function genBoss(F){
       title: `제${F}층의 지배자`
     });
   }
-  const fm = btFloorMul(F);                          // v5-7 — 21~100+층 보스 HP·ATK 상향
+  const fm = btFloorMul(F) * btV512Mul(F);           // v5-7 — 21~100+층 보스 HP·ATK 상향 · v5-12 — 5부위 확장 상쇄(×1.25~1.38)
   const bhp = Math.round(b.hp * fm), batk = Math.round(b.atk * fm);
   return {
     id: b.id, nm: b.nm, title: b.title, art: b.art, tint: b.tint||null, hp: bhp, hpMax: bhp, atk: batk, def: b.def,
@@ -886,8 +897,9 @@ function makeCorpseEnemy(room){
   const lvc = Math.min(lv, F + 3);
   const ratio = btScale(F) / btBase(lvc);                  // 시체 주인 레벨 성장분을 현재 층 곡선으로 환산
   const gsum = BT_LVL_K * (btBase(lvc) - 1);
-  const hp = Math.round((150 + 24 * gsum) * ratio * 0.55);
-  const atk = Math.round((12 + 2.4 * gsum) * 0.78 * ratio * 0.5);
+  const vm = btV512Mul(F);                                 // v5-12 — 떠돌이 시체도 같은 조임 배율(HP·ATK)
+  const hp = Math.round((150 + 24 * gsum) * ratio * 0.55 * vm);
+  const atk = Math.round((12 + 2.4 * gsum) * 0.78 * ratio * 0.5 * vm);
   const artMap = {warrior:'armor', mage:'lich', priest:'wraith', hunter:'ghoul', dragoon:'armor', saintess:'wraith'};
   return {
     nm: (c.nm||'떠돌이')+'의 시체', art: artMap[c.job]||'skeleton', tint: null,
@@ -4712,7 +4724,7 @@ function htmlHelpSheet(){
     <li><b>v5-7 신규 패시브 12종</b> — <b>HP 부스트</b>(최대 HP +% 2배 · 상한 무시 10,000,000) · <b>생명력</b>(시작 방벽 1 소모 → 최대 HP +25%, 최대 8중첩) · <b>초월 치유(진)</b>(회복이 최대 HP ×2.5까지) · <b>집착심</b>(만전 HP에서 치명상 HP 1 생존) · <b>거울</b>(반사 되돌림 + 받은 직접 피해 35% 반사) · <b>영체(정신체)</b>(최대 HP 1 · 관통 무시 · 방벽 +1 · 시작 보호막 +25%) · <b>성스러운 가호</b>(만전 HP 피해 −50%) · <b>저거너트</b>(자기 턴 자해·반사·단말마 무시) · <b>폭발적 치유</b>(회복 치명타 ×2 · 상한 초과) · <b>혈액 갑옷</b>(상태이상 면역 · 대신 HP 3% 피해 · 최대 HP +10%) · <b>혈류</b>(HP를 잃을 때마다 영구 스킬 위력 +5% · 최대 25중첩) · <b>사혈의 저주</b>(턴 종료 HP 10% 사혈 · 모든 쿨타임 추가 −1).</li>
     <li><b>저층 행운 드롭</b> — 일반(4%)·희귀(12%) 아이템에도 가끔 고유 패시브 한 줄이 깃든다(1.2% 금기 잭팟). 1~20층에서도 판이 뒤집힌다.</li>
     <li><b>타오르는 불 테두리</b> — 금기와 전설의 무구/고유(★★★★★) 장비는 카드·장비칸·상세에 불타는 테두리로 표시된다. 빌드를 뒤집는 선택(영체·사혈의 저주·위엄·단죄 없는 일격필살)은 <b>⚠ 빌드 주의</b>로 추천이 보류되고, 상징 조합은 <b>🔥 시너지 폭발!</b>로 강조된다.</li>
-    <li><b>21~100층 난이도</b> — 21~40층 +20% · 41~70층 +35% · 71~100층 +50% · 101층+ 무한의 나락 +65%로 적·보스의 HP와 공격력이 오른다(1~20층은 그대로).</li>
+    <li><b>층별 난이도</b> — v5.12 조임: 적·정예·재앙·보스의 HP·공격력이 1층 ×1.25 → 20층 ×1.30, 21~40층 ×1.32 · 41~70층 ×1.34 · 71~100층 ×1.36 · 101층+ 무한의 나락 ×1.38로 조여진다(5부위 장비 확장 상쇄). 그 위에 v5.7 배율(21~40층 +20% · 41~70층 +35% · 71~100층 +50% · 101층+ +65%)이 더해진다.</li>
     <li>중독·출혈·석화(3중첩→기절)·반사·흡혈·추적(회피 무시)·불굴(치명상 1회 HP 1 생존)이 작동한다.</li>
     <li><b>룰 파괴 고유 패시브</b> — <b>용의 화염</b>(근력 스킬마다 방어 무시 추가 고정 피해) · <b>부정한 피</b>(중독 피해 대신 HP 회복) · <b>역경</b>(HP 낮을수록 쿨타임 감소) · <b>눈에는 눈</b>(피격 시 반격) · <b>광전사</b>(주는 딜 ×2 · 받는 딜 ×2) · <b>초월 치유</b>(넘친 회복 → 보호막) · <b>불사</b>(전투 1회 치명상 버팀). 주황 글자로 표시되며 누르면 설명이 뜬다.</li>
     <li>위력은 스탯(근력·기량·지능·신앙)에 비례하고, 방어는 피해를 100/(100+방어) 비율로 줄인다.</li>
