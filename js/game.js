@@ -2369,12 +2369,14 @@ function dropContractOrRune(src){
 /* 실험실 계약/룬 뽑기 (◆100) */
 function doCrDraw(kind){
   if(P.souls < CR_DRAW_COST){ toast('영혼석이 부족하다'); return; }
+  /* v5-8 hotfix — 뽑기 비용(◆100)을 먼저 차감한 뒤 만렙 중복이면 40 ◆ 환급(순 −60 ◆, labDraw 와 동일).
+     (이전에는 차감 전에 +40 ◆ 환급 → 만렙 중복 뽑기로 영혼석이 무한히 늘어나는 버그) */
+  P.souls -= CR_DRAW_COST;
   const store = contractStore(kind); const all = crList(kind);
   const trial = weighted(all.map(x=>({ref:x, w:CR_TIER_W[x.tier]||10}))).ref;
   if((store.owned[trial.id]||0) >= DATA.CR_MAX){
     P.souls += 40; saveSouls(); SFX.coin(); toast(`${trial.nm} 최대 강화 — 40 ◆ 환급`); render(); return;
   }
-  P.souls -= CR_DRAW_COST;
   const res = crGrant(kind, trial.id);
   saveSouls(); SFX.levelup(); toast(crResText(kind, res));
   render();
@@ -2998,20 +3000,33 @@ function render(){
   else updateDangerVig(null);
   syncBgmScene();
 }
-/* v5-6 — 장면별 BGM 전환: title(던전 곡 · 잔잔) / dungeon / boss(보스·재앙) / dead(사망) */
+/* v5-8 — 장면별 6곡 BGM: title(탑의 테마) / dungeon(1~20F 묘지) / cathedral(21~60F 성당·늪지) / abyss(61F+ 심연)
+   / boss(보스 <50F) / finalboss(50F+ · 재앙 · 60F+ 20층 배수 보스) / dead(사망 · 던전 곡 0.8배속) */
+function regionBgmScene(F){
+  F = F || 1;
+  if(F >= 61) return 'abyss';
+  if(F >= 21) return 'cathedral';
+  return 'dungeon';
+}
 function syncBgmScene(){
   try{
     if(typeof SFX === 'undefined' || !SFX.setScene) return;
     if(G.scr === 'death'){ SFX.setScene('dead'); return; }
     if(G.scr === 'title'){ SFX.setScene('title'); return; }
     const b = G.battle;
+    const F = (G.run && G.run.floor) || 1;
     if(G.scr === 'battle' && b && !b.over){
       const ek = b.e && b.e.kind;
       const boss = !!(b.mods && b.mods.boss) || ek === 'boss' || ek === 'calamity' || !!(b.room && b.room.type === 'boss');
-      SFX.setScene(boss ? 'boss' : 'dungeon');
+      if(boss){
+        const finalBoss = F >= 50 || ek === 'calamity' || (F % 20 === 0 && F >= 60);
+        SFX.setScene(finalBoss ? 'finalboss' : 'boss');
+      } else {
+        SFX.setScene(regionBgmScene(F));
+      }
       return;
     }
-    SFX.setScene('dungeon');
+    SFX.setScene(regionBgmScene(F));
   }catch(e){}
 }
 
@@ -4550,7 +4565,7 @@ function htmlMenuSheet(){
     <button class="btn teal" data-act="menuRegions"><b>지역 이동</b><small>재파밍</small></button>
   </div>
   <div class="tglRow"><div>효과음<small>검격·치명타·방벽·보스종·단말마 — 효과음 온/오프</small></div><div class="switch ${P.sound?'on':''}" data-act="toggleSound"><i></i></div></div>
-  <div class="tglRow"><div>배경음악<small>던전 앰비언트·보스 격전 — 다크판타지 BGM 온/오프</small></div><div class="switch ${P.bgm?'on':''}" data-act="toggleBgm"><i></i></div></div>
+  <div class="tglRow"><div>배경음악<small>다크판타지 BGM 6곡 — 탑의 테마·묘지·성당·심연·보스·최종보스 온/오프</small></div><div class="switch ${P.bgm?'on':''}" data-act="toggleBgm"><i></i></div></div>
   <div class="tglRow"><div>보스에서 멈춤<small>켜면 보스 전투에 들어갈 때 자동을 일시정지한다(기본 꺼짐 — 보스도 자동)</small></div><div class="switch ${P.autoCfg.stopBoss?'on':''}" data-act="toggleAutoCfg" data-k="stopBoss"><i></i></div></div>
   <div class="tglRow"><div>방 자동 이동<small>켜면 방·이벤트·화톳불·제단·시체를 자동으로 고른다(기본 꺼짐 — 내가 직접 고름)</small></div><div class="switch ${!P.autoCfg.stopRoom?'on':''}" data-act="toggleAutoCfg" data-k="stopRoom"><i></i></div></div>
   <div class="tglRow"><div>장비 자동 분해<small>켜면 장비 2택을 자동으로 고른다(기본 꺼짐 — 내가 직접 고름)</small></div><div class="switch ${!P.autoCfg.stopLoot?'on':''}" data-act="toggleAutoCfg" data-k="stopLoot"><i></i></div></div>
@@ -5219,6 +5234,28 @@ const ACT = {
 };
 
 /* ═══════════ 초기화 ═══════════ */
+/* v5-8 — 오프닝 화면(#openingOverlay): 첫 로드 1회만 표시.
+   아무 곳이나 터치/클릭 또는 Enter·Space·Escape → 즉시 오디오 언락(bgm_title 재생) + 120ms 페이드로 타이틀 진입(강제 대기 없음) */
+let OPENING_DONE = false;
+function dismissOpening(){
+  const ov = document.getElementById('openingOverlay');
+  if(OPENING_DONE || !ov) return;
+  OPENING_DONE = true;
+  try{ SFX.unlock(); }catch(e){}
+  try{ SFX.click(); }catch(e){}
+  ov.classList.add('out');
+  setTimeout(()=>{ if(ov && ov.parentNode) ov.parentNode.removeChild(ov); }, 150);
+}
+function initOpening(){
+  if(OPENING_DONE) return;
+  const ov = document.getElementById('openingOverlay');
+  if(!ov) return;
+  ov.addEventListener('click', dismissOpening);
+  document.addEventListener('keydown', (e)=>{
+    if(OPENING_DONE) return;
+    if(e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar' || e.key === 'Escape'){ e.preventDefault(); dismissOpening(); }
+  });
+}
 function onClick(ev){
   const el = ev.target.closest('[data-act]');
   if(!el){ hideKwPop(); return; }
@@ -5240,6 +5277,7 @@ function init(){
   setInterval(autoWatchdog, 450);
   // 저장된 슬롯 현황만 기록 (기본값 덮어쓰기 금지)
   G.savedRunInfo = SLOTS.map(s=>s && s.run ? s.run : null);
+  initOpening();
   render();
 }
 init();

@@ -27,6 +27,36 @@
   </div>
   <div id="toast"></div>
   <div id="kwPop" aria-live="polite"></div>
+  <!-- v5-8 — 오프닝 화면: 첫 로드 1회 · 아무 곳이나 터치하면 즉시 스킵 + 오디오 언락(bgm_title) -->
+  <div id="openingOverlay" role="button" tabindex="0" aria-label="화면을 터치하여 시작">
+    <div class="op-bg" aria-hidden="true"><img src="img/bg_tower.webp" alt="" draggable="false"></div>
+    <div class="op-shade" aria-hidden="true"></div>
+    <div class="op-embers" aria-hidden="true">
+      <i class="e" style="--x:6%;--s:3px;--d:9.5s;--dl:0.0s;--sw:14px"></i>
+      <i class="a" style="--x:14%;--s:2px;--d:12.0s;--dl:2.4s;--sw:-10px"></i>
+      <i class="e" style="--x:22%;--s:4px;--d:10.5s;--dl:1.2s;--sw:18px"></i>
+      <i class="a" style="--x:31%;--s:2px;--d:13.5s;--dl:3.6s;--sw:-14px"></i>
+      <i class="e" style="--x:39%;--s:3px;--d:8.8s;--dl:0.6s;--sw:12px"></i>
+      <i class="e" style="--x:47%;--s:2px;--d:11.2s;--dl:4.4s;--sw:-8px"></i>
+      <i class="e" style="--x:55%;--s:4px;--d:10.2s;--dl:1.9s;--sw:20px"></i>
+      <i class="a" style="--x:63%;--s:2px;--d:12.8s;--dl:3.0s;--sw:-16px"></i>
+      <i class="e" style="--x:70%;--s:3px;--d:9.0s;--dl:0.9s;--sw:10px"></i>
+      <i class="e" style="--x:78%;--s:2px;--d:13.0s;--dl:5.1s;--sw:-12px"></i>
+      <i class="e" style="--x:85%;--s:4px;--d:10.8s;--dl:2.1s;--sw:16px"></i>
+      <i class="a" style="--x:92%;--s:3px;--d:11.6s;--dl:3.8s;--sw:-18px"></i>
+      <i class="e" style="--x:97%;--s:2px;--d:9.8s;--dl:1.5s;--sw:-10px"></i>
+      <i class="e" style="--x:11%;--s:3px;--d:14.0s;--dl:5.8s;--sw:12px"></i>
+      <i class="a" style="--x:58%;--s:2px;--d:15.0s;--dl:6.6s;--sw:-10px"></i>
+      <i class="e" style="--x:74%;--s:3px;--d:14.6s;--dl:4.0s;--sw:14px"></i>
+    </div>
+    <div class="op-inner">
+      <div class="op-line1">빛이 죽은 탑에, 네가 돌아왔다.</div>
+      <div class="op-emblem"><img src="img/title_skull.webp" alt="" draggable="false"></div>
+      <h1 class="op-title"><span class="op-t1">죽은 자들의</span><em class="op-t2">탑</em></h1>
+      <div class="op-sub">BURIED TOWER</div>
+    </div>
+    <div class="op-prompt"><span class="op-glyph" aria-hidden="true">✦</span><span class="op-prompt-tx">화면을 터치하여 시작</span></div>
+  </div>
 </div>
 <script src="js/data.js"></script>
 <script src="js/art.js"></script>

@@ -1,10 +1,11 @@
 'use strict';
 /* ═══════════════════════════════════════════════════════════════════════════
-   《죽은 자들의 탑》 — 사운드 엔진 (v5-6 · 다크판타지 BGM + 성당 리버브 SFX)
+   《죽은 자들의 탑》 — 사운드 엔진 (v5-8 · 다크판타지 BGM 6곡 + 성당 리버브 SFX)
 
-   · BGM  : audio/bgm_dungeon.mp3 (지하묘지 앰비언트) · audio/bgm_boss.mp3 (보스 격전)
+   · BGM  : 6곡 — bgm_title(탑의 테마) · bgm_dungeon(지하묘지) · bgm_cathedral(피의 성당)
+            · bgm_abyss(심연) · bgm_boss(보스 격전) · bgm_finalboss(최종보스 종말)
             72초 심리스 루프 · 64 kbps 스테레오
-            씬(title·dungeon·boss·dead) 전환 크로스페이드 · 강타 시 자동 덕킹
+            씬(title·dungeon·cathedral·abyss·boss·finalboss·dead) 전환 크로스페이드 · 강타 시 자동 덕킹
             첫 사용자 터치에서 언락(Android Chrome/WebView 자동재생 규칙)
    · SFX  : Web Audio 합성 + 성당 컨볼루션 리버브(ConvolverNode + 생성 IR)
             다층 합성(칼날 + 강철 울림 + 저음 충격 + 잔향)
@@ -14,13 +15,19 @@
 
 /* ─────────────────────────── BGM 플레이어 ─────────────────────────── */
 const BGM = (() => {
-  const SRC = { dungeon: 'audio/bgm_dungeon.mp3', boss: 'audio/bgm_boss.mp3' };
+  const SRC = {
+    title: 'audio/bgm_title.mp3', dungeon: 'audio/bgm_dungeon.mp3', cathedral: 'audio/bgm_cathedral.mp3',
+    abyss: 'audio/bgm_abyss.mp3', boss: 'audio/bgm_boss.mp3', finalboss: 'audio/bgm_finalboss.mp3',
+  };
   /* 씬별 트랙·음량·속도 — dead 는 던전 곡을 느리고 낮게 끌어 정적을 만든다 */
   const SCENE = {
-    title:   { tr: 'dungeon', vol: 0.42, rate: 1.00, pitch: true  },
-    dungeon: { tr: 'dungeon', vol: 0.48, rate: 1.00, pitch: true  },
-    boss:    { tr: 'boss',    vol: 0.60, rate: 1.00, pitch: true  },
-    dead:    { tr: 'dungeon', vol: 0.46, rate: 0.80, pitch: false },
+    title:     { tr: 'title',     vol: 0.45, rate: 1.00, pitch: true  },
+    dungeon:   { tr: 'dungeon',   vol: 0.48, rate: 1.00, pitch: true  },
+    cathedral: { tr: 'cathedral', vol: 0.50, rate: 1.00, pitch: true  },
+    abyss:     { tr: 'abyss',     vol: 0.50, rate: 1.00, pitch: true  },
+    boss:      { tr: 'boss',      vol: 0.60, rate: 1.00, pitch: true  },
+    finalboss: { tr: 'finalboss', vol: 0.64, rate: 1.00, pitch: true  },
+    dead:      { tr: 'dungeon',   vol: 0.44, rate: 0.80, pitch: false },
   };
   const FADE_IN = 1.3, FADE_OUT = 0.7;
   const els = {};
@@ -118,7 +125,7 @@ const BGM = (() => {
   }
   function unlock(){
     unlocked = true;
-    elFor('dungeon'); elFor('boss');            // 미리 로드(재생은 씬이 있을 때만)
+    for(const k in SRC) elFor(k);              // 6곡 미리 로드(재생은 씬이 있을 때만)
     if(!on || !cur) return;
     const sc = SCENE[cur], a = els[sc.tr];
     if(a){

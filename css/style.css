@@ -1716,3 +1716,105 @@ body{background:#030304;}
   .lootScreen .recOneTap{min-height:42px !important;}
   .lootScreen .tapNote{display:none;}
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   v5-8 — 오프닝 화면 (#openingOverlay) · 첫 로드 1회 · 아무 곳이나 터치 즉시 스킵
+   img/bg_tower.webp Ken Burns 줌 + 순수 CSS 불티·재 + 진홍/흑요 비네트 + 고딕 타이틀
+   ═══════════════════════════════════════════════════════════════════════════ */
+#openingOverlay{position:absolute;inset:0;z-index:120;overflow:hidden;isolation:isolate;background:#040305;cursor:pointer;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation;
+  opacity:1;transition:opacity .12s linear;}
+#openingOverlay.out{opacity:0;pointer-events:none;}
+#openingOverlay:focus-visible{outline:none;}
+#openingOverlay *{pointer-events:none;}
+
+.op-bg{position:absolute;inset:0;overflow:hidden;}
+.op-bg img{position:absolute;left:50%;top:50%;width:100%;height:100%;object-fit:cover;object-position:50% 40%;
+  display:block;transform:translate(-50%,-50%) scale(1.07);transform-origin:50% 42%;
+  filter:saturate(1.08) contrast(1.06) brightness(.92);
+  animation:opKenBurns 28s ease-out both, opBgIn 1.1s ease-out both;}
+@keyframes opBgIn{0%{opacity:0;}100%{opacity:1;}}
+@keyframes opKenBurns{0%{transform:translate(-50%,-50%) scale(1.07);}100%{transform:translate(-50%,-50%) scale(1.23) translateY(-2.2%);}}
+
+/* 진홍·흑요 비네트 + 위·아래 어둠 */
+.op-shade{position:absolute;inset:0;background:
+  radial-gradient(62% 42% at 50% 30%, rgba(190,32,30,.20) 0%, rgba(120,18,22,.08) 42%, rgba(0,0,0,0) 70%),
+  radial-gradient(125% 88% at 50% 44%, rgba(6,2,4,0) 26%, rgba(28,4,8,.42) 62%, rgba(5,1,4,.95) 100%),
+  linear-gradient(180deg, rgba(4,2,5,.82) 0%, rgba(16,3,6,.26) 20%, rgba(6,2,4,.04) 46%, rgba(10,2,5,.46) 72%, rgba(3,1,3,.97) 100%);
+  animation:opShadeIn 1.2s ease-out both;}
+@keyframes opShadeIn{0%{opacity:0;}100%{opacity:1;}}
+
+/* 떠도는 불티(e) · 재(a) — 순수 CSS */
+.op-embers{position:absolute;inset:0;overflow:hidden;}
+.op-embers i{position:absolute;left:var(--x,50%);bottom:-14px;width:var(--s,3px);height:var(--s,3px);border-radius:50%;opacity:0;
+  animation:opEmber var(--d,10s) linear var(--dl,0s) infinite;}
+.op-embers i.e{background:radial-gradient(circle,#fff2c0 0%,#ffb04a 42%,rgba(224,72,72,.92) 72%,rgba(224,72,72,0) 100%);
+  box-shadow:0 0 7px 2px rgba(255,140,50,.55),0 0 14px 3px rgba(224,72,72,.28);}
+.op-embers i.a{background:radial-gradient(circle,rgba(214,206,216,.9) 0%,rgba(150,140,158,.55) 55%,rgba(120,110,130,0) 100%);
+  box-shadow:0 0 5px 1px rgba(190,180,200,.22);}
+@keyframes opEmber{
+  0%{transform:translate3d(0,0,0);opacity:0;}
+  7%{opacity:.92;}
+  32%{transform:translate3d(var(--sw,12px),-24vh,0);}
+  64%{opacity:.72;transform:translate3d(calc(var(--sw,12px) * -.9),-52vh,0);}
+  100%{transform:translate3d(calc(var(--sw,12px) * 1.3),-84vh,0);opacity:0;}
+}
+
+.op-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:calc(28px + env(safe-area-inset-top)) 18px calc(86px + env(safe-area-inset-bottom));text-align:center;}
+
+/* 1행 — 빛이 죽은 탑에, 네가 돌아왔다. */
+.op-line1{font-size:12.5px;letter-spacing:.14em;color:#ecd0ad;font-weight:700;
+  text-shadow:0 0 14px rgba(224,72,72,.62),0 0 28px rgba(224,72,72,.28),0 1px 0 #000;
+  opacity:0;animation:opFadeUp 1.1s .15s ease-out both;}
+@keyframes opFadeUp{0%{opacity:0;transform:translateY(9px);}100%{opacity:1;transform:translateY(0);}}
+
+/* 문장(해골 왕관) — 떠오르며 호흡 */
+.op-emblem{width:92px;height:108px;margin-top:16px;opacity:0;
+  filter:drop-shadow(0 0 16px rgba(224,72,72,.62)) drop-shadow(0 0 36px rgba(240,150,40,.28));
+  animation:opEmblemIn 1s .5s cubic-bezier(.2,.9,.25,1) both, breathe 3.8s 1.7s ease-in-out infinite;}
+.op-emblem img{width:100%;height:100%;object-fit:contain;display:block;}
+@keyframes opEmblemIn{0%{opacity:0;transform:scale(.66) translateY(8px);}100%{opacity:1;transform:scale(1) translateY(0);}}
+
+/* 고딕 타이틀 — 녹은 금빛·진홍 그라데이션 + 불씨 글로우 */
+.op-title{margin:12px 0 0;display:flex;flex-direction:column;align-items:center;line-height:1;font-weight:700;
+  opacity:0;animation:opTitleIn 1.15s .85s cubic-bezier(.2,.85,.25,1) both;}
+.op-title span,.op-title em{display:block;background:linear-gradient(180deg,#fff6d2 0%,#ffdc84 24%,#f2a836 48%,#d4492c 72%,#7f1616 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;
+  filter:drop-shadow(0 2px 0 rgba(18,2,4,.96)) drop-shadow(0 0 14px rgba(224,72,72,.58)) drop-shadow(0 0 38px rgba(240,150,40,.32));}
+.op-title .op-t1{font-size:26px;letter-spacing:.06em;}
+.op-title .op-t2{font-size:62px;line-height:1.02;margin-top:2px;letter-spacing:.1em;padding-left:.1em;}
+@keyframes opTitleIn{0%{opacity:0;transform:scale(1.16);}55%{opacity:1;}100%{opacity:1;transform:scale(1);}}
+
+/* 부제 — BURIED TOWER */
+.op-sub{margin-top:14px;font-family:'Bodoni Moda',Georgia,'Times New Roman',serif;font-size:12.5px;font-weight:700;
+  letter-spacing:.52em;padding-left:.52em;color:#f0d2ad;text-shadow:0 0 14px rgba(224,72,72,.55),0 1px 0 #000;
+  opacity:0;animation:opSubIn 1.1s 1.3s ease-out both;}
+@keyframes opSubIn{0%{opacity:0;letter-spacing:.18em;padding-left:.18em;}100%{opacity:.94;letter-spacing:.52em;padding-left:.52em;}}
+
+/* 하단 — 화면을 터치하여 시작 (맥동) */
+.op-prompt{position:absolute;left:0;right:0;bottom:calc(30px + env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;gap:8px;
+  font-size:13px;letter-spacing:.14em;color:#ffe7bd;font-weight:700;
+  opacity:0;animation:opPromptIn .7s 1.95s ease-out both;}
+.op-glyph{color:#ffb14a;font-size:11px;line-height:1;animation:opGlyph 1.9s ease-in-out infinite;}
+.op-prompt-tx{animation:opPromptPulse 1.9s 2.7s ease-in-out infinite;text-shadow:0 0 12px rgba(240,160,60,.65),0 1px 0 #000;}
+@keyframes opPromptIn{0%{opacity:0;transform:translateY(7px);}100%{opacity:.97;transform:translateY(0);}}
+@keyframes opPromptPulse{0%,100%{opacity:.55;text-shadow:0 0 8px rgba(240,160,60,.35),0 1px 0 #000;}
+  50%{opacity:1;text-shadow:0 0 18px rgba(255,176,74,.95),0 0 32px rgba(224,72,72,.62),0 1px 0 #000;}}
+@keyframes opGlyph{0%,100%{transform:scale(.82) rotate(0deg);opacity:.55;}50%{transform:scale(1.14) rotate(45deg);opacity:1;}}
+
+/* 세로 긴 폰(760px+) — 여유를 살려 조금 더 크게 */
+@media (min-height:760px){
+  .op-emblem{width:104px;height:122px;margin-top:20px;}
+  .op-title .op-t1{font-size:29px;}
+  .op-title .op-t2{font-size:70px;}
+  .op-sub{margin-top:16px;}
+}
+
+@media (prefers-reduced-motion:reduce){
+  .op-bg img{animation:opBgIn .6s ease-out both;}
+  .op-emblem,.op-glyph,.op-prompt-tx{animation:none;}
+  .op-emblem{opacity:1;transform:none;}
+  .op-glyph{opacity:1;}
+  .op-prompt-tx{text-shadow:0 0 12px rgba(240,160,60,.65),0 1px 0 #000;}
+}
