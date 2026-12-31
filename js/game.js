@@ -147,8 +147,30 @@ function isJobUnlocked(id){
   return (j.cost||0) === 0 || !!P.unlock[id];
 }
 function xpNext(lv){ return Math.round(18 * Math.pow(lv, 1.25)); }
-function poisonUnit(floor){ return 3 + floor*1.5; }
-function bleedUnit(floor){ return 4 + floor*2.0; }
+/* ── v5 밸런스 — 전투 공용 성장 곡선 ─────────────────────────────
+   btBase(F)  = 1.07^(F-1)                        : 장비 스탯·레벨업 성장의 바탕 곡선 (1층 = 1)
+   btRamp(F)  = 1 + 6.9·(1 − e^(−((F−1)/30)^1.5)) : 레벨업 스킬 강화(Lv1→5 ×2)·치명타 포화(×1.6)·장비 등급 상승(×~2)으로
+                                                    중반까지 추가로 커지는 실제 화력 램프 (1 → 약 7.9에서 포화)
+   btScale(F) = btBase(F) × btRamp(F)             : 적 HP·ATK·상태이상 피해 — 플레이어 실제 화력과 같은 속도로 오른다
+   레벨업 성장분: gr × 9 × (btBase(lv) − btBase(lv−1)), 방어만 선형(+gr×0.45)  */
+const BT_GROW = 1.07;
+const BT_LVL_K = 9;
+const BT_RAMP_K = 6.9, BT_RAMP_T = 30;
+const BT_DEF_K = 0.45;
+function btBase(F){ return Math.pow(BT_GROW, Math.max(0, (F||1) - 1)); }
+function btRamp(F){ const x = Math.max(0, (F||1) - 1); return 1 + BT_RAMP_K * (1 - Math.exp(-Math.pow(x / BT_RAMP_T, 1.5))); }
+function btScale(F){ return btBase(F) * btRamp(F); }
+function poisonUnit(floor){ return 3 * btScale(floor); }
+function bleedUnit(floor){ return 4 * btScale(floor); }
+/* 레벨업 1회 성장분 — 구 세이브의 비정상 레벨도 층+3 이상으로 폭주하지 않게 층 기준으로 상한 */
+function applyLevelGain(r, lv){
+  const gr = DATA.JOB_MAP[r.job].gr;
+  const i = Math.min(lv, (r.floor||1) + 3);
+  const g = (btBase(i) - btBase(i-1)) * BT_LVL_K;
+  r.base.hp += gr.hp * g; r.base.def = r1(r.base.def + gr.def * BT_DEF_K);
+  r.base.str = r1(r.base.str + gr.str * g); r.base.dex = r1(r.base.dex + gr.dex * g);
+  r.base.int = r1(r.base.int + gr.int * g); r.base.fai = r1(r.base.fai + gr.fai * g);
+}
 /* ── 한계돌파 단계 — 9,999 → 99,999 → 999,999 → 9,999,999 ── */
 function capTier(limitBreak, floor, lv){
   if(!limitBreak) return {cap:9999, tier:0};
@@ -379,19 +401,20 @@ function genItem(floor, opts){
     let rr = Math.random()*tot; for(const k of ks){ rr-=j.st[k]; if(rr<=0) return k; } return 'str';
   };
   const st = {};
+  const bs = btBase(floor);          // 장비 주스탯도 공용 성장 곡선(1.07^(F-1))을 탄다
   if(slot==='weapon'){
     const main = wStat();
-    st[main] = Math.round((3 + floor*1.1) * R.mult * rand(0.85,1.15));
+    st[main] = Math.round(4.2 * bs * R.mult * rand(0.85,1.15));
     const sec = wStat(); if(sec!==main) st[sec] = Math.max(1, Math.round(st[main]*0.4));
     st.crit = r1((2 + floor*0.22) * R.mult * 0.7);
   } else if(slot==='armor'){
-    st.hp = Math.round((22 + floor*9) * R.mult * rand(0.85,1.15));
-    st.def = Math.round((2 + floor*0.75) * R.mult * 0.55);
+    st.hp = Math.round(26 * bs * R.mult * rand(0.85,1.15));
+    st.def = Math.round((2 + floor*0.22) * R.mult * 0.55);
   } else {
     st.crit = r1((5 + floor*0.45) * R.mult * rand(0.85,1.15));
-    st[wStat()] = Math.round((2 + floor*0.7) * R.mult);
-    if(Math.random()<0.55) st.hp = Math.round((10 + floor*4) * R.mult);
-    else st.def = Math.round((1 + floor*0.4) * R.mult);
+    st[wStat()] = Math.round(2.73 * bs * R.mult);
+    if(Math.random()<0.55) st.hp = Math.round(11.7 * bs * R.mult);
+    else st.def = Math.round((1 + floor*0.12) * R.mult);
   }
   let uniq = null, uniqs = null;
   if(isUnique){
@@ -503,24 +526,24 @@ function genEnemy(F, kind){
   const near = eligible.filter(m=>m.min > F-25);
   if(near.length) eligible = near;
   const base = weighted(eligible);
-  const hpMul = Math.pow(1.135, F-1), atkMul = Math.pow(1.115, F-1);
+  const s = btScale(F);
   const traits = {};
   let nm = base.nm; const trNames = [];
-  let hpM = 1, atkM = 1, defAdd = 0, rarBonus = 0;
+  let hpM = 1, atkM = 1, defM = 1, defAdd = 0, rarBonus = 0;
   if(kind==='elite'){
     nm = pick(DATA.ELITE_PREFIX)+' '+base.nm;
     const t = pick(DATA.ELITE_TRAITS); applyTrait(traits, t); trNames.push(t.nm);
-    hpM = 1.75; atkM = 1.32; defAdd = 12; rarBonus = 1;
+    hpM = 1.7; atkM = 1.22; defM = 1.2; defAdd = 6; rarBonus = 1;
   } else if(kind==='calamity'){
     nm = '재앙 · '+base.nm;
     const ts = pickN(DATA.ELITE_TRAITS, 2); ts.forEach(t=>{ applyTrait(traits, t); trNames.push(t.nm); });
-    hpM = 3.0; atkM = 1.7; defAdd = 22; rarBonus = 3;
+    hpM = 2.4; atkM = 1.5; defM = 1.35; defAdd = 11; rarBonus = 3;
   }
-  const hp = Math.round(base.hp * hpMul * hpM * (1 + (traits.tough||0)));
-  const atk = Math.round(base.atk * atkMul * atkM);
-  const def = Math.round((base.def + F*1.4) * (kind==='calamity'?1.35: kind==='elite'?1.2:1) + defAdd);
+  const hp = Math.round(base.hp * 1.45 * s * hpM * (1 + (traits.tough||0)));
+  const atk = Math.round(base.atk * 0.78 * s * atkM);
+  const def = Math.round((base.def * 0.5 + 10 + F * 0.35) * defM + defAdd);
   const evade = (base.evade||0) + (traits.evade||0);
-  const xp = Math.round(24 * Math.pow(1.18, F-1) * ({battle:1, elite:2.2, calamity:4}[kind]||1));
+  const xp = Math.round(13 * Math.pow(F, 1.25) * ({battle:1, elite:2.2, calamity:4}[kind]||1));
   /* Batch 3 — 영혼석 경제 조정: 잡몹/정예/재앙 획득을 30% 안팎 줄이고 보스 보상은 그대로 둔다 */
   const soulTight = {battle:0.65, elite:0.8, calamity:0.9}[kind] || 1;
   const souls = Math.round((4 + F*1.4) * ({battle:1, elite:2.2, calamity:4}[kind]||1) * soulTight);
@@ -537,10 +560,10 @@ function genBoss(F){
   let b = DATA.BOSSES.find(x=>x.at===F);
   if(!b){
     const lower = DATA.BOSSES.filter(x=>x.at<=F).sort((a,b)=>b.at-a.at)[0];
-    const mul = Math.pow(1.155, F - lower.at);
+    const mul = btScale(F) / btScale(lower.at);      // 공용 성장 곡선 그대로 (100층 이후도 매끄럽게)
     b = Object.assign({}, lower, {
       nm: F>100? ('환영의 '+lower.nm) : ('강화된 '+lower.nm),
-      hp: Math.round(lower.hp * mul), atk: Math.round(lower.atk * mul), def: Math.round(lower.def * Math.pow(mul, .8)),
+      hp: Math.round(lower.hp * mul), atk: Math.round(lower.atk * mul), def: Math.round(32 + F * 0.62),
       title: `제${F}층의 지배자`
     });
   }
@@ -548,22 +571,25 @@ function genBoss(F){
     id: b.id, nm: b.nm, title: b.title, art: b.art, tint: b.tint||null, hp: b.hp, hpMax: b.hp, atk: b.atk, def: b.def,
     evade: b.evade||0, barrier: b.barrier||0, reflect: b.reflect||0, agony: b.agony||0.35,
     kind: 'boss', moves: b.moves.map(m=>Object.assign({}, m)),
-    xp: Math.round(24 * Math.pow(1.18, F-1) * 5.5),
+    xp: Math.round(13 * Math.pow(F, 1.25) * 5.5),
     souls: Math.round((4 + F*1.4) * 8), rarBonus: 3, trNames: []
   };
 }
 function makeCorpseEnemy(room){
   const c = room.corpse; const F = room.floor||G.run.floor;
-  const mul = Math.pow(1.135, F-1);
-  const hp = Math.round((70 + (c.lv||1)*24) * mul * 1.7);
-  const atk = Math.round((10 + (c.lv||1)*1.7) * Math.pow(1.11, F-1) * 1.3);
+  const lv = Math.max(1, c.lv||1);
+  const lvc = Math.min(lv, F + 3);
+  const ratio = btScale(F) / btBase(lvc);                  // 시체 주인 레벨 성장분을 현재 층 곡선으로 환산
+  const gsum = BT_LVL_K * (btBase(lvc) - 1);
+  const hp = Math.round((150 + 24 * gsum) * ratio * 0.55);
+  const atk = Math.round((12 + 2.4 * gsum) * 0.78 * ratio * 0.5);
   const artMap = {warrior:'armor', mage:'lich', priest:'wraith', hunter:'ghoul', dragoon:'armor', saintess:'wraith'};
   return {
     nm: (c.nm||'떠돌이')+'의 시체', art: artMap[c.job]||'skeleton', tint: null,
-    hp, hpMax: hp, atk, def: Math.round(F*1.5), evade: 5, agony: 0.3, reflect: 0, barrier: 0, regen: 0,
+    hp, hpMax: hp, atk, def: Math.round(32 + F * 0.62), evade: 5, agony: 0.3, reflect: 0, barrier: 0, regen: 0,
     moves: [{nm:'망자의 일격', pwr:110},{nm:'원한의 베기', pwr:135, fx:{bleed:2}}],
     kind: 'corpse', corpseItem: c.item,
-    xp: Math.round(24 * Math.pow(1.18, F-1) * 2.4),
+    xp: Math.round(13 * Math.pow(F, 1.25) * 2.4),
     souls: Math.round((4 + F*1.4) * 2.4), rarBonus: 3, trNames: ['시체']
   };
 }
@@ -671,9 +697,7 @@ function buildRun(job, reg){
     const n = Math.max(0, (reg.startLv||1) - 1);
     for(let i=0; i<n; i++){
       r.lv++;
-      r.base.hp += gr.hp; r.base.def = r1(r.base.def + gr.def);
-      r.base.str = r1(r.base.str + gr.str); r.base.dex = r1(r.base.dex + gr.dex);
-      r.base.int = r1(r.base.int + gr.int); r.base.fai = r1(r.base.fai + gr.fai);
+      applyLevelGain(r, r.lv);
     }
   }
   G.run = r;
@@ -731,11 +755,9 @@ function startRegionRun(regId){
   doIt();
 }
 function levelUp(){
-  const r = G.run; const gr = DATA.JOB_MAP[r.job].gr;
+  const r = G.run;
   r.lv++;
-  r.base.hp += gr.hp; r.base.def = r1(r.base.def + gr.def);
-  r.base.str = r1(r.base.str + gr.str); r.base.dex = r1(r.base.dex + gr.dex);
-  r.base.int = r1(r.base.int + gr.int); r.base.fai = r1(r.base.fai + gr.fai);
+  applyLevelGain(r, r.lv);
   const st = totalStats();
   r.hp = Math.min(st.hpMax, r.hp + Math.round(st.hpMax*0.25));
   SFX.levelup();
@@ -905,7 +927,7 @@ function startBattle(room, enemyDef){
   if(isBossFight && P.autoCfg.stopBoss && G.auto){ G.autoPaused = true; clearAutoTimer(); }
   const e = Object.assign({}, enemyDef);
   e.moves = (enemyDef.moves||[{nm:'공격', pwr:100}]).map(m=>Object.assign({}, m));
-  e.status = {poison:0, bleed:0, petrify:0, stun:0, defDown:0, defDownT:0};
+  e.status = {poison:0, bleed:0, petrify:0, stun:0, defDown:0, defDownT:0, atkDown:0, atkDownT:0};
   e.buffAtk = 0; e.buffAtkT = 0;
   e.shield = e.shield||0;
   e.barrier = e.barrier||0;
@@ -1188,6 +1210,7 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
   if(f.critAdd){ b.buffs.critAdd = f.critAdd; b.buffs.critAddT = f.buffTurns||3; blog(`${name} — 치명타 +${Math.round(f.critAdd*100)}% (${f.buffTurns||3}턴)`, 'sys'); }
   if(f.track){ b.buffs.trackT = f.buffTurns||2; blog(`${name} — 적을 추적한다 (회피 무시)`, 'sys'); }
   if(f.defDown){ e.status.defDown = f.defDown; e.status.defDownT = f.buffTurns||3; blog(`${name} — 적 방어 −${Math.round(f.defDown*100)}%`, 'sys'); }
+  if(f.atkDown){ e.status.atkDown = f.atkDown; e.status.atkDownT = f.buffTurns||3; blog(`${name} — 적 약화 · 공격 −${Math.round(f.atkDown*100)}% (${f.buffTurns||3}턴)`, 'sys'); }
   if(sk.pwr>0){
     let hits = sk.hits||1;
     if(b.chain>0 && Math.random() < b.chain){ hits += 1; blog('연쇄의 룬 — 추가 타격!', 'sys'); }
@@ -1480,6 +1503,7 @@ async function enemyPhase(){
   for(let k=0;k<e.moveCd.length;k++) if(e.moveCd[k]>0) e.moveCd[k]--;
   if(e.buffAtkT>0){ e.buffAtkT--; if(e.buffAtkT<=0) e.buffAtk = 0; }
   if(e.status.defDownT>0) e.status.defDownT--;
+  if(e.status.atkDownT>0) e.status.atkDownT--;
   // 다음 턴
   b.turn++;
   b.freeLeft = 2;
@@ -1516,7 +1540,9 @@ function enemyStrike(mv){
     fxNum('회피!', 'miss', 'me', 0, 10); blog(`${mv.nm} — 회피했다.`, 'sys');
     return false;
   }
-  let base = e.atk * ((mv.pwr||100)/100) * (1 + (e.buffAtk||0)) * (1 + (b.buffs.atkDownT>0? 0 : 0)) * rand(0.9,1.1);
+  /* 적 약화(atkDownT) — 플레이어 스킬(분쇄 강타 등)이 건 디버프가 적 공격력을 실제로 낮춘다 (최대 −70%) */
+  const eWeak = (e.status && e.status.atkDownT > 0) ? clamp(e.status.atkDown || 0, 0, 0.7) : 0;
+  let base = e.atk * ((mv.pwr||100)/100) * (1 + (e.buffAtk||0)) * (1 - eWeak) * rand(0.9,1.1);
   let dmg = base * 100/(100 + Math.max(0, b.stats.def));
   dmg *= (1 - b.dmgRed) * (1 + (b.dmgTaken||0));
   dmg = Math.max(1, Math.round(dmg));
@@ -1963,6 +1989,7 @@ function skillTagsArr(sk){
   if(f.evade) t.push('회피 +'+Math.round(f.evade*100)+'%');
   if(f.critAdd) t.push('치명타 +'+Math.round(f.critAdd*100)+'%');
   if(f.defDown) t.push('방어 −'+Math.round(f.defDown*100)+'%');
+  if(f.atkDown) t.push('약화 −'+Math.round(f.atkDown*100)+'%');
   if(f.execute) t.push('처형');
   return t;
 }
@@ -1989,13 +2016,14 @@ function skillEffKeys(sk){
   if(f.reflect) K.push('반사');
   if(f.evade) K.push('회피');
   if(f.defDown) K.push('방어↓');
+  if(f.atkDown) K.push('약화');
   if(f.track) K.push('추적');
   if(sk.first) K.push('선제');
   return K;
 }
 function _evalFinite(x){ return (typeof x==='number' && isFinite(x))? x : 0; }
 function _evalEnemyHit(st, floor){
-  const eAtk = 12 * Math.pow(1.115, Math.max(0, floor-1));
+  const eAtk = 8.5 * btScale(Math.max(1, floor));   // v5 곡선의 일반 마물 평균 공격력
   return eAtk * 100/(100 + Math.max(0, st.def||0));
 }
 /* 현재 스킬 5칸의 턴당 직접 피해 평균 — 공세·치명 같은 버프 효과의 기준값 */
@@ -2010,7 +2038,7 @@ function heroTurnDmgRef(st, floor){
   for(const x of list){
     const sk = x.sk; if(!sk || !(sk.pwr>0)) continue;
     const f = sk.fx||{}; const m = 1 + 0.25*((x.lv||1)-1);
-    const avgDef = 8 + floor*1.6;
+    const avgDef = 12 + floor*0.35;
     const defEff = f.pierce? avgDef*0.5 : avgDef;
     const mit = 100/(100 + Math.max(0, defEff));
     const critF = 1 + clamp(st.crit||0, 0, 100)/100*0.8;
@@ -2031,7 +2059,7 @@ function evalSkillParts(id, lv){
   const hits = sk.hits || 1;
   const stat = st[sk.st] || 0;
   const critF = 1 + clamp(st.crit||0, 0, 100)/100 * 0.8;
-  const avgDef = 8 + floor*1.6;
+  const avgDef = 12 + floor*0.35;
   const defEff = f.pierce ? avgDef*0.5 : avgDef;
   const mit = 100/(100 + Math.max(0, defEff));
   const hitRate = f.track ? 1 : 0.93;
@@ -2058,6 +2086,7 @@ function evalSkillParts(id, lv){
   if(f.defDown) add('defDown', ((100+avgDef)/(100+avgDef*(1-f.defDown)) - 1) * refDmg * (f.buffTurns||3) * 0.9);
   if(f.evade) add('evade', f.evade * eHit * (f.buffTurns||2) * 0.9);
   if(f.reflect) add('reflect', f.reflect * eHit * (f.buffTurns||2) * 0.85);
+  if(f.atkDown) add('atkDown', f.atkDown * eHit * (f.buffTurns||3) * 0.9);
 
   dmgCast = _evalFinite(dmgCast); effSum = _evalFinite(effSum);
   const cyc = (sk.cd||0) + 1;
@@ -2140,6 +2169,7 @@ function skillExplain(sk, num){
   if(f.evade) L.push(`회피 +${Math.round(f.evade*100)}% — ${f.buffTurns||2}턴 동안 적 공격을 ${Math.round(f.evade*100)}% 확률로 피한다.`);
   if(f.critAdd) L.push(`치명타 +${Math.round(f.critAdd*100)}% — ${f.buffTurns||3}턴 동안 치명타 확률이 ${Math.round(f.critAdd*100)}%p 오른다.`);
   if(f.defDown) L.push(`적 방어 −${Math.round(f.defDown*100)}% — ${f.buffTurns||3}턴 동안 적 방어력이 ${Math.round(f.defDown*100)}% 줄어든다.`);
+  if(f.atkDown) L.push(`적 약화 −${Math.round(f.atkDown*100)}% — ${f.buffTurns||3}턴 동안 적의 공격 피해가 ${Math.round(f.atkDown*100)}% 줄어든다.`);
   return L;
 }
 function skillDetailHtml(id, lv, opts){
@@ -2165,6 +2195,7 @@ function skillDetailHtml(id, lv, opts){
   if(sk.fx && sk.fx.evade) rows.push(['회피', `<b>+${Math.round(sk.fx.evade*100)}%</b>`, `${sk.fx.buffTurns||2}턴 지속`]);
   if(sk.fx && sk.fx.critAdd) rows.push(['치명타', `<b>+${Math.round(sk.fx.critAdd*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속`]);
   if(sk.fx && sk.fx.defDown) rows.push(['적 방어', `<b>−${Math.round(sk.fx.defDown*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속`]);
+  if(sk.fx && sk.fx.atkDown) rows.push(['적 약화', `<b>−${Math.round(sk.fx.atkDown*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속 · 적 공격력 감소`]);
   if(sk.fx && sk.fx.stun) rows.push(['기절 확률', `<b>${Math.round(sk.fx.stun*100)}%</b>`, '적중 시 적 1턴 행동 불가']);
   if(sk.fx && sk.fx.petrify) rows.push(['석화', `<b>${sk.fx.petrify}중첩</b>`, '3중첩 시 1턴 기절']);
   const rowsHtml = rows.map(r=>`<div class="dstatRow"><span>${r[0]}</span><b>${r[1]}</b><em>${r[2]}</em></div>`).join('');
@@ -2579,7 +2610,8 @@ function diceSouls(n){
 }
 function diceStatUp(n){
   const key = diceMainKey(); const before = G.run.base[key];
-  G.run.base[key] = r1(G.run.base[key] + n);
+  const add = Math.max(1, Math.round(n * btBase(G.run.floor)));   // 층 성장 곡선에 맞춰 보정
+  G.run.base[key] = r1(G.run.base[key] + add);
   return {nm: DATA.STATS[key].nm, delta: r1(G.run.base[key] - before)};
 }
 function diceMaxHpCut(pct){
@@ -3072,6 +3104,7 @@ function statusHtml(side){
     if(s.petrify>0) out += kwChip(`석화 ${s.petrify}/3`, '석화', 'stChip gold');
     if(s.stun>0) out += kwChip(`기절 ${s.stun}`, '기절', 'stChip gold');
     if(s.defDownT>0) out += `<span class="stChip good">방어 −${Math.round(s.defDown*100)}%</span>`;
+    if(s.atkDownT>0) out += `<span class="stChip good">약화 · 공격 −${Math.round(s.atkDown*100)}%</span>`;
     if(e.buffAtkT>0) out += kwChip(`공세 +${Math.round(e.buffAtk*100)}%`, '공세', 'stChip bad');
   } else {
     const s = b.status, bf = b.buffs;
@@ -3467,6 +3500,7 @@ function skCmpRows(id, lv){
   if(f.evade) rows.push(['회피', `+${Math.round(f.evade*100)}%`, `${f.buffTurns||2}턴 지속`]);
   if(f.critAdd) rows.push(['치명타', `+${Math.round(f.critAdd*100)}%`, `${f.buffTurns||3}턴 지속`]);
   if(f.defDown) rows.push(['적 방어', `−${Math.round(f.defDown*100)}%`, `${f.buffTurns||3}턴 지속`]);
+  if(f.atkDown) rows.push(['적 약화', `−${Math.round(f.atkDown*100)}%`, `${f.buffTurns||3}턴 지속`]);
   if(f.pierce) rows.push(['관통', '적용', '방벽·보호막 무시 · 방어 절반']);
   if(f.track) rows.push(['추적', '적용', '적의 회피 무시']);
   if(f.execute) rows.push(['처형', '적용', '잃은 HP 비례 최대 +80%']);
@@ -3494,6 +3528,7 @@ function skFxBrief(sk){
   if(f.evade) L.push(`적 공격 ${Math.round(f.evade*100)}% 회피 (${f.buffTurns||2}턴)`);
   if(f.critAdd) L.push(`치명타 확률 +${Math.round(f.critAdd*100)}%p (${f.buffTurns||3}턴)`);
   if(f.defDown) L.push(`적 방어 −${Math.round(f.defDown*100)}% (${f.buffTurns||3}턴)`);
+  if(f.atkDown) L.push(`적 약화 −${Math.round(f.atkDown*100)}% (${f.buffTurns||3}턴)`);
   return L;
 }
 /* 현재 5칸 평균 대비 한 줄 평가 — 약함 / 보통 / 강함 */
@@ -4208,7 +4243,7 @@ const ACT = {
         const inc = Math.round(st0.hpMax*0.12);
         r.base.hp += inc; r.hp += inc; lines.push(['축복', '최대 HP +'+fmt(inc)]);
       } else if(roll===1){
-        r.base[main] = r1(r.base[main] + 2); lines.push(['축복', DATA.STATS[main].nm+' +2 (영구)']);
+        r.base[main] = r1(r.base[main] + 2 * btBase(r.floor)); lines.push(['축복', DATA.STATS[main].nm+' +'+Math.round(2 * btBase(r.floor))+' (영구)']);
       } else if(roll===2){
         const g = 40 + r.floor*2; P.souls += g; r.souls += g; saveSouls(); lines.push(['축복', '영혼석 +'+g+' ◆']);
       } else {
@@ -4219,10 +4254,10 @@ const ACT = {
       SFX.heal();
     } else {
       const cut = Math.round(r.base.hp*0.15);
-      r.base.hp -= cut; r.base[main] = r1(r.base[main] + 8);
+      r.base.hp -= cut; r.base[main] = r1(r.base[main] + 8 * btBase(r.floor));
       const g = 90 + r.floor*3; P.souls += g; r.souls += g; saveSouls();
       const st = totalStats(); r.hp = Math.min(r.hp, st.hpMax);
-      lines.push(['저주', '최대 HP −'+fmt(cut)+' · '+DATA.STATS[main].nm+' +8']);
+      lines.push(['저주', '최대 HP −'+fmt(cut)+' · '+DATA.STATS[main].nm+' +'+Math.round(8 * btBase(r.floor))]);
       lines.push(['대가', '영혼석 +'+g+' ◆']);
       SFX.poison();
     }

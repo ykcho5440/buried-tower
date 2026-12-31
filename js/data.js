@@ -73,7 +73,7 @@ DATA.SKILLS = {
   grace:   {nm:'축복의 가호', el:'holy', st:'fai', pwr:0, cd:3, fx:{shieldPct:.25, buffAtk:.2, buffTurns:2}, tier:'A'},
   gracespear:{nm:'은총의 창', el:'holy', st:'fai', pwr:150, cd:1, fx:{lifesteal:.3}, tier:'A'},
   /* ── 보상 풀 ── */
-  crush:   {nm:'분쇄 강타', el:'physical', st:'str', pwr:210, cd:2, fx:{defDown:.3, buffTurns:3}, tier:'B'},
+  crush:   {nm:'분쇄 강타', el:'physical', st:'str', pwr:210, cd:2, fx:{defDown:.3, atkDown:.25, buffTurns:3}, tier:'B'},
   harvest: {nm:'피의 수확', el:'physical', st:'str', pwr:150, cd:2, fx:{lifesteal:.6}, tier:'B'},
   plague:  {nm:'역병 안개', el:'poison', st:'int', pwr:95, cd:1, fx:{poison:5}, tier:'S'},
   ruin:    {nm:'파멸의 일격', el:'physical', st:'str', pwr:340, cd:4, fx:{pierce:true}, tier:'U'},
@@ -118,6 +118,7 @@ DATA.skillDesc = function(id, lv){
   if(f.evade) P.push('회피 +'+Math.round(f.evade*100)+'%('+(f.buffTurns||2)+'턴)');
   if(f.critAdd) P.push('치명타 +'+Math.round(f.critAdd*100)+'%');
   if(f.defDown) P.push('적 방어 −'+Math.round(f.defDown*100)+'%');
+  if(f.atkDown) P.push('적 약화 −'+Math.round(f.atkDown*100)+'%('+(f.buffTurns||3)+'턴)');
   if(f.execute) P.push('잃은 HP 비례 추가');
   return P.join(' · ') || '효과 없음';
 };
@@ -200,26 +201,26 @@ DATA.MONSTERS = [
 ];
 
 DATA.BOSSES = [
-  {at:10, id:'overlord', nm:'고대의 패왕', title:'제10층의 지배자', art:'king', hp:1500, atk:34, def:25, agony:.35,
+  {at:10, id:'overlord', nm:'고대의 패왕', title:'제10층의 지배자', art:'king', hp:986, atk:58, def:38, agony:.35,
    moves:[{nm:'왕의 참격', pwr:115},{nm:'멸왕일격', pwr:215},{nm:'패왕의 위엄', pwr:0, fx:{buffAtk:.3, healPct:.06}, buffTurns:3}]},
-  {at:20, id:'archduke', nm:'심연의 대공', title:'제20층의 지배자', art:'duke', hp:4600, atk:58, def:42, agony:.35, reflect:.15,
+  {at:20, id:'archduke', nm:'심연의 대공', title:'제20층의 지배자', art:'duke', hp:3540, atk:207, def:44, agony:.35, reflect:.15,
    moves:[{nm:'심연의 손톱', pwr:110, fx:{poison:3}},{nm:'대공의 단죄', pwr:205},{nm:'어둠의 장막', pwr:95, fx:{stun:.3}}]},
-  {at:30, id:'paladin', nm:'몰락한 성기사왕', title:'제30층의 지배자', art:'paladin', hp:13000, atk:95, def:70, agony:.4, barrier:1,
+  {at:30, id:'paladin', nm:'몰락한 성기사왕', title:'제30층의 지배자', art:'paladin', hp:12600, atk:686, def:51, agony:.4, barrier:1,
    moves:[{nm:'부서진 성검', pwr:120},{nm:'타락한 심판', pwr:220, fx:{healPct:.05}},{nm:'성역 파괴', pwr:160, fx:{defDown:.3}, buffTurns:2}]},
-  {at:40, id:'lordwraith', nm:'탑의 망령 군주', title:'제40층의 지배자', art:'king_t', hp:36000, atk:150, def:90, agony:.45, evade:15,
+  {at:40, id:'lordwraith', nm:'탑의 망령 군주', title:'제40층의 지배자', art:'king_t', hp:23200, atk:1357, def:57, agony:.45, evade:15,
    moves:[{nm:'망령의 수확', pwr:115, fx:{lifesteal:.35}},{nm:'왕령 폭발', pwr:230},{nm:'저주의 속삭임', pwr:100, fx:{petrify:2}}]},
-  {at:50, id:'primordial', nm:'시초의 망자', title:'제50층의 지배자', art:'eldritch', hp:105000, atk:240, def:120, agony:.5, reflect:.2,
-   moves:[{nm:'시초의 촉수', pwr:120, hits:2},{nm:'공허의 외침', pwr:235, fx:{stun:.35}},{nm:'망자의 재생', pwr:80, fx:{healPct:.08}}]},
-  {at:60, id:'plaguelord', nm:'역병의 군주', title:'제60층의 지배자', art:'ghoul', tint:'#7fd85a', hp:220000, atk:320, def:140, agony:.5,
-   moves:[{nm:'역병 폭발', pwr:120, hits:2},{nm:'부패의 장막', pwr:230, fx:{poison:5}},{nm:'전염의 손길', pwr:150, fx:{healPct:.06}}]},
-  {at:70, id:'frostruler', nm:'서리 군주', title:'제70층의 지배자', art:'paladin', tint:'#58c7e0', hp:430000, atk:400, def:160, agony:.5, barrier:1,
-   moves:[{nm:'서리 검', pwr:120, hits:2},{nm:'절대 영도', pwr:240, fx:{stun:.35}},{nm:'빙갑 강림', pwr:100, fx:{barrier:1, healPct:.05}}]},
-  {at:80, id:'frostarch', nm:'서리 대군주', title:'제80층의 지배자', art:'king_t', tint:'#58c7e0', hp:800000, atk:490, def:175, agony:.55, reflect:.15,
-   moves:[{nm:'빙결의 왕검', pwr:125, hits:2},{nm:'서리 왕좌의 심판', pwr:250, fx:{bleed:4}},{nm:'한기의 손길', pwr:140, fx:{petrify:2}}]},
-  {at:90, id:'gatekeeper', nm:'심연의 문지기', title:'제90층의 지배자', art:'eldritch', tint:'#8a6cff', hp:1450000, atk:560, def:190, agony:.55, reflect:.2,
-   moves:[{nm:'심연의 촉수', pwr:130, hits:2},{nm:'문을 여는 외침', pwr:250, fx:{stun:.3}},{nm:'어둠의 재생', pwr:90, fx:{healPct:.06}}]},
-  {at:100, id:'towerlord', nm:'탑의 주인', title:'제100층의 주인', art:'towerlord', hp:2600000, atk:620, def:200, agony:.6, barrier:2, reflect:.25, evade:10,
-   moves:[{nm:'탑의 심판', pwr:120, hits:2},{nm:'종말의 일격', pwr:260},{nm:'죽은 자들의 군무', pwr:150, fx:{poison:5, bleed:5}},{nm:'영겁의 방벽', pwr:90, fx:{barrier:1, healPct:.05}}]},
+  {at:50, id:'primordial', nm:'시초의 망자', title:'제50층의 지배자', art:'eldritch', hp:50900, atk:2970, def:63, agony:.5, reflect:.2,
+   moves:[{nm:'시초의 촉수', pwr:65, hits:2},{nm:'공허의 외침', pwr:235, fx:{stun:.35}},{nm:'망자의 재생', pwr:80, fx:{healPct:.08}}]},
+  {at:60, id:'plaguelord', nm:'역병의 군주', title:'제60층의 지배자', art:'ghoul', tint:'#7fd85a', hp:106000, atk:6188, def:69, agony:.5,
+   moves:[{nm:'역병 폭발', pwr:60, hits:2},{nm:'부패의 장막', pwr:230, fx:{poison:5}},{nm:'전염의 손길', pwr:150, fx:{healPct:.06}}]},
+  {at:70, id:'frostruler', nm:'서리 군주', title:'제70층의 지배자', art:'paladin', tint:'#58c7e0', hp:214800, atk:12543, def:75, agony:.5, barrier:1,
+   moves:[{nm:'서리 검', pwr:65, hits:2},{nm:'절대 영도', pwr:240, fx:{stun:.35}},{nm:'빙갑 강림', pwr:100, fx:{barrier:1, healPct:.05}}]},
+  {at:80, id:'frostarch', nm:'서리 대군주', title:'제80층의 지배자', art:'king_t', tint:'#58c7e0', hp:428900, atk:25042, def:82, agony:.55, reflect:.15,
+   moves:[{nm:'빙결의 왕검', pwr:65, hits:2},{nm:'서리 왕좌의 심판', pwr:250, fx:{bleed:4}},{nm:'한기의 손길', pwr:140, fx:{petrify:2}}]},
+  {at:90, id:'gatekeeper', nm:'심연의 문지기', title:'제90층의 지배자', art:'eldritch', tint:'#8a6cff', hp:849700, atk:49605, def:88, agony:.55, reflect:.2,
+   moves:[{nm:'심연의 촉수', pwr:65, hits:2},{nm:'문을 여는 외침', pwr:250, fx:{stun:.3}},{nm:'어둠의 재생', pwr:90, fx:{healPct:.06}}]},
+  {at:100, id:'towerlord', nm:'탑의 주인', title:'제100층의 주인', art:'towerlord', hp:1676600, atk:97885, def:94, agony:.6, barrier:2, reflect:.25, evade:10,
+   moves:[{nm:'탑의 심판', pwr:65, hits:2},{nm:'종말의 일격', pwr:260},{nm:'죽은 자들의 군무', pwr:150, fx:{poison:5, bleed:5}},{nm:'영겁의 방벽', pwr:90, fx:{barrier:1, healPct:.05}}]},
 ];
 
 DATA.ELITE_PREFIX = ['흉포한','갑옷 입은','썩어빠진','광기의','피에 젖은','고대의'];
@@ -350,15 +351,15 @@ DATA.LAB_SLOTS = 3;
 DATA.REGIONS = [
   {id:'crypt',     nm:'폐허의 지하묘지', from:1,   to:20,   ico:'bonfire', col:'#b3a6c4', css:'reg-crypt',     bosses:[10,20],   startLv:1,    gearRar:0,
    desc:'무너진 묘비와 해골이 잠든 입구. 모든 등반이 여기서 시작된다.'},
-  {id:'cathedral', nm:'피의 성당',       from:21,  to:40,   ico:'altar',   col:'#e04848', css:'reg-cathedral', bosses:[30,40],   startLv:16,   gearRar:3,
+  {id:'cathedral', nm:'피의 성당',       from:21,  to:40,   ico:'altar',   col:'#e04848', css:'reg-cathedral', bosses:[30,40],   startLv:22,   gearRar:3,
    desc:'핏빛 성상이 우는 성당. 타락한 성기사왕과 망령 군주가 지킨다.'},
-  {id:'swamp',     nm:'부패한 늪지',     from:41,  to:60,   ico:'calamity',col:'#7fd85a', css:'reg-swamp',     bosses:[50,60],   startLv:250,  gearRar:3,
+  {id:'swamp',     nm:'부패한 늪지',     from:41,  to:60,   ico:'calamity',col:'#7fd85a', css:'reg-swamp',     bosses:[50,60],   startLv:42,   gearRar:3,
    desc:'독안개가 자욱한 늪. 시초의 망자와 역병의 군주가 잠들어 있다.'},
-  {id:'frozen',    nm:'얼어붙은 왕좌',   from:61,  to:80,   ico:'rest',    col:'#58c7e0', css:'reg-frozen',    bosses:[70,80],   startLv:2200, gearRar:3,
+  {id:'frozen',    nm:'얼어붙은 왕좌',   from:61,  to:80,   ico:'rest',    col:'#58c7e0', css:'reg-frozen',    bosses:[70,80],   startLv:61,   gearRar:3,
    desc:'영원한 서리에 갇힌 왕좌. 서리 군주와 서리 대군주가 기다린다.'},
-  {id:'abyss',     nm:'심연의 탑 정상',  from:81,  to:100,  ico:'boss',    col:'#b07df0', css:'reg-abyss',     bosses:[90,100],  startLv:6000, gearRar:4,
+  {id:'abyss',     nm:'심연의 탑 정상',  from:81,  to:100,  ico:'boss',    col:'#b07df0', css:'reg-abyss',     bosses:[90,100],  startLv:81,   gearRar:4,
    desc:'탑의 정상. 심연의 문지기와 탑의 주인이 군림한다.'},
-  {id:'endless',   nm:'무한의 나락',     from:101, to:9999, ico:'gate',    col:'#ff4d6d', css:'reg-endless',   bosses:[],        startLv:9999, gearRar:4,
+  {id:'endless',   nm:'무한의 나락',     from:101, to:9999, ico:'gate',    col:'#ff4d6d', css:'reg-endless',   bosses:[],        startLv:101,  gearRar:4,
    desc:'끝이 없는 나락. 강화된 지배자들이 끝없이 다시 선다.'},
 ];
 DATA.REGION_MAP = Object.fromEntries(DATA.REGIONS.map(r=>[r.id,r]));
