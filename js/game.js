@@ -1550,9 +1550,23 @@ function updateDangerVig(b){
 }
 const HIT_SCATTER = [[-7,0],[7,-5],[0,7],[-4,-8],[9,3],[4,9],[-9,5],[2,-9]];
 let _hitSeq = 0;
+/* v5.14 — 영웅·몹 스테이지 기준 좌표(%) — 확대·재배치된 .meWrap/.foeWrap 박스 중심에서 계산(데미지 숫자·불티·치명타 연출용) */
+function fxAnchor(which){
+  const el = document.getElementById(which==='foe'? 'foeWrap' : 'meWrap');
+  const stage = document.getElementById('stage');
+  if(el && stage){
+    const r = el.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    if(s.width > 0 && r.width > 0){
+      return { x: (r.left + r.width/2 - s.left) / s.width * 100, y: (r.top + r.height/2 - s.top) / s.height * 100 };
+    }
+  }
+  return which==='foe' ? {x:58, y:44} : {x:20, y:80};
+}
 function spawnSparks(which, n, color, big){
   const stage = document.getElementById('stage'); if(!stage) return;
-  const cx = which==='foe'? 50 : 17, cy = which==='foe'? 42 : 68;
+  /* v5.14 — 확대 배치된 영웅(.meWrap)·몹(.foeWrap) 박스 중심에서 불티가 튀도록 실제 좌표 계산 */
+  const an = fxAnchor(which);
+  const cx = an.x, cy = an.y;
   const spd = Math.max(0.8, G.spd || 1);
   for(let i=0;i<n;i++){
     const s = document.createElement('i');
@@ -1583,7 +1597,8 @@ function fxNum(txt, cls, which, dx, dy, dur){
   const d = document.createElement('div');
   d.className = 'fnum '+(cls||'');
   if(typeof txt === 'string' && txt.indexOf('<') >= 0) d.innerHTML = txt; else d.textContent = txt;
-  const bx = which==='foe'? 50 : 18, by = which==='foe'? 30 : 60;
+  const an = fxAnchor(which);
+  const bx = an.x, by = Math.max(8, an.y - (which==='foe'? 16 : 18));
   d.style.left = (bx + (dx||0)) + '%';
   d.style.top = (by + (dy||0)) + '%';
   d.style.animationDuration = ((dur||0.85)/G.spd) + 's';
@@ -4040,6 +4055,8 @@ function htmlBattle(){
   const mods = (b.tags||[]).filter(k=>['dark','flood','seal','flame','torch','ward','tail','trace'].includes(k)).map(k=>DATA.TAGS[k].nm);
   const roomTxt = (b.tags.includes('boss')? '보스 결전' : b.isCorpseFight? '시체 결투' : '전투') + (mods.length? ' · '+mods.join(' ') : '');
   const reg = DATA.regionOf(r.floor);
+  /* v5.14 — 보스·재앙은 전용 대형 크기(.boss/.calamity)로 위압감 차이를 준다 */
+  const foeBig = e.kind==='boss' ? ' boss' : (e.kind==='calamity' ? ' calamity' : '');
   return `<div class="battleScreen">
     <div class="topBar">
       <button class="tb-btn" data-act="menu" aria-label="메뉴">☰</button>
@@ -4056,7 +4073,7 @@ function htmlBattle(){
         <div class="shBar" id="foeShWrap" style="display:none"><i id="foeShFill"></i></div>
         <div class="statusRow" id="foeSt"></div>
       </div>
-      <div class="foeWrap" id="foeWrap">${ART.foe(e.art, e.tint)}</div>
+      <div class="foeWrap${foeBig}" id="foeWrap">${ART.foe(e.art, e.tint)}</div>
       <div class="meWrap" id="meWrap">${ART.hero(DATA.JOB_MAP[r.job])}</div>
       <div class="btFx" id="btFx" aria-hidden="true"></div>
     </div>

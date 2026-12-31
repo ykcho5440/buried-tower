@@ -254,10 +254,13 @@ button,[data-act]{touch-action:manipulation;-webkit-user-select:none;user-select
   box-shadow:inset 0 1px 0 rgba(255,255,255,.1),inset 0 0 28px rgba(0,0,0,.6),0 2px 0 rgba(0,0,0,.55);}
 .stage .stageBg{position:absolute;inset:0;pointer-events:none;}
 .stage .stageBg svg{width:100%;height:100%;}
-.foeWrap{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:200px;height:170px;display:flex;align-items:center;justify-content:center;}
+/* v5.14 — 영웅 확대(148×138) · 일반 몹 176×156 · 보스/재앙 204×190 · 왼쪽 아래 영웅 ↔ 오른쪽 위 몹 정면 대치 구도 */
+.foeWrap{position:absolute;left:calc(50% + 28px);top:46%;transform:translate(-50%,-50%);width:176px;height:156px;display:flex;align-items:center;justify-content:center;}
+.foeWrap.boss,.foeWrap.calamity{left:calc(50% + 36px);top:44%;width:204px;height:190px;}
 .foeWrap svg{width:100%;height:100%;filter:drop-shadow(0 6px 10px rgba(0,0,0,.75)) drop-shadow(0 0 18px rgba(224,72,72,.34));}
+.foeWrap.boss img,.foeWrap.calamity img{filter:var(--tint,hue-rotate(0deg)) drop-shadow(0 10px 14px rgba(0,0,0,.85)) drop-shadow(0 0 26px rgba(224,72,72,.5));}
 .foeWrap.hit{animation:shake .32s;}
-.meWrap{position:absolute;left:4px;bottom:-4px;width:104px;height:96px;display:flex;align-items:flex-end;justify-content:center;}
+.meWrap{position:absolute;left:4px;bottom:-4px;width:148px;height:138px;display:flex;align-items:flex-end;justify-content:center;}
 .meWrap svg{width:100%;height:100%;filter:drop-shadow(0 4px 6px rgba(0,0,0,.85));}
 .meWrap.hit{animation:meShake .32s;}
 .meWrap.act{animation:lunge .28s;}
@@ -609,8 +612,9 @@ button.eqRow:active{transform:scale(.985);filter:brightness(1.2);}
 @media (min-width:860px){
   #screen{padding-left:14px;padding-right:14px;}
   .stage{min-height:300px;}
-  .foeWrap{width:240px;height:200px;}
-  .meWrap{width:124px;height:112px;}
+  .foeWrap{left:calc(50% + 40px);width:216px;height:188px;}
+  .foeWrap.boss,.foeWrap.calamity{left:calc(50% + 48px);width:240px;height:224px;}
+  .meWrap{left:8px;width:172px;height:160px;}
 }
 
 /* ═══════════ 등급(티어) — 스킬·장비 공통 5단계 (일반→희귀→영웅→전설→고유) ═══════════ */
@@ -844,8 +848,8 @@ button.eqRow:active{transform:scale(.985);filter:brightness(1.2);}
 .roomScreen .hintRow .autoChip{min-height:44px;margin-left:0;padding:3px 12px;font-size:12px;}
 .roomScreen .hintSub{text-align:center;font-size:10px;color:#9c92aa;line-height:1.35;letter-spacing:-.01em;margin-top:-2px;}
 .roomScreen .rt-bottom{gap:6px;margin-top:0;}
-.roomScreen .rt-hero{flex:0 0 68px;}
-.roomScreen .rt-hero .heroArt{width:68px;height:84px;}
+.roomScreen .rt-hero{flex:0 0 74px;}
+.roomScreen .rt-hero .heroArt{width:74px;height:90px;}
 .roomScreen .rt-hero .heroSkills{display:none;}
 .roomScreen .curBox{flex:0 0 78px;padding:4px 3px;gap:2px;border-width:2px;border-radius:11px;}
 .roomScreen .curBox .cb-k{font-size:10px;}
@@ -1558,6 +1562,10 @@ body{background:#030304;}
   .battleScreen .skbtn{min-height:82px;}
   .battleScreen .skinfoBtn{min-height:40px;}
   .battleScreen .ctrlRow .btn{min-height:42px;}
+  /* v5.14 — 680 높이 스테이지(211~224px)에서도 상태칩과 겹치지 않게 영웅·몹을 한 단계 압축(영웅 130×122 · 몹 168×146 · 보스/재앙 184×168) */
+  .foeWrap{left:calc(50% + 24px);top:45%;width:168px;height:146px;}
+  .foeWrap.boss,.foeWrap.calamity{left:calc(50% + 30px);top:43%;width:184px;height:168px;}
+  .meWrap{left:4px;bottom:-4px;width:130px;height:122px;}
 }
 
 .rbTag{top:26px;}
