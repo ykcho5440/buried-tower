@@ -61,10 +61,21 @@ function loadSlots(){
 }
 const SLOTS = loadSlots();
 const saveSlots = ()=>LS.set(SLOT_KEY, SLOTS);
+/* v5-9 — 전투 배속은 1x / 2x 두 단계만(3x 제거). 저장값이 3 이상이면 로드 시 2로 클램프 */
+const SPD_KEY = 'bt_spd_v1';
+function clampSpd(v){ v = parseInt(v, 10); return v === 1 ? 1 : 2; }
+function loadSpd(){
+  const cur = LS.get(SPD_KEY, null), legacy = LS.get('bt_spd', null);
+  if(cur !== null && cur !== undefined) return clampSpd(cur);
+  if(legacy !== null && legacy !== undefined) return clampSpd(legacy);
+  const v4 = LS.get('bt_auto_v4', null);
+  if(v4 && typeof v4 === 'object' && v4.speed != null) return clampSpd(v4.speed);
+  return 2;
+}
 /* 자동 설정 저장 키 v4 — 기본값은 "전투만 자동(보스 포함)":
    방 고르기·장비 2택·스킬 선택·이벤트는 모두 직접(멈춤=true), 보스 전투는 자동 진행(멈춤=false). 메뉴에서 개별로 켤 수 있다.
    v3의 '보스에서 멈춤'(true) 설정은 v4로 이관하며 해제한다 — 보스방도 자동 */
-const AUTO_CFG_DEFAULT = {stopRoom:true, stopBoss:false, stopLoot:true, stopSkill:true, speed:3};
+const AUTO_CFG_DEFAULT = {stopRoom:true, stopBoss:false, stopLoot:true, stopSkill:true, speed:2};
 function loadAutoCfg(){
   const d = Object.assign({}, AUTO_CFG_DEFAULT);
   const v4 = LS.get('bt_auto_v4', null);
@@ -74,10 +85,10 @@ function loadAutoCfg(){
   } else if(old && typeof old === 'object'){
     for(const k of Object.keys(d)){ if(typeof old[k] === 'boolean' && typeof d[k] === 'boolean') d[k] = old[k]; }
     d.stopBoss = false;          // v3 → v4 이관: 기존 '보스에서 멈춤' 해제
-    d.speed = 3;                 // 배속 3x 고정
+    d.speed = 2;                 // v3 → v4 이관: 배속 2x 기본
     LS.set('bt_auto_v4', d);
   }
-  d.speed = 3;                   // 배속은 항상 3x로 시작
+  d.speed = loadSpd();           // v5-9 — 3x 제거: 저장된 배속이 3이면 2로 클램프(bt_spd_v1·bt_spd·bt_auto_v4.speed 순)
   return d;
 }
 const P = {
@@ -123,7 +134,7 @@ const G = {
   scr: 'title',
   slot: 0,             // 현재 활성 저장 슬롯 (0~2)
   confirm: null,       // 확인 모달 내용
-  spd: 3,               // 전투 배속 — 3x 고정(로드 시 항상 3x)
+  spd: loadSpd(),       // 전투 배속 — 1x / 2x만(기본 2x, 3x 제거 · 저장값 3은 2로 클램프)
   auto: true,          // 자동 ON/OFF 토글 — 기본 켜짐, 기본 동작은 "전투만 자동"
   selJob: 'warrior',
   run: null,
@@ -1678,7 +1689,7 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
           fxNum('방어 −'+Math.round(nd*100)+'%', 'block', 'foe', rint(-6,6), 16);
           if(st2===1 || st2===6) blog(`폭풍 — 적 방어 −${Math.round(nd*100)}%${st2===6? ' (최대)' : ''}`, 'sys');
         }
-        if(typeof fxHasStop === 'function' && fxHasStop(sk.id)) await wait(55);   // 히트스톱 — 3x에선 1/3로 줄어 자동 모드가 경쾌하다
+        if(typeof fxHasStop === 'function' && fxHasStop(sk.id)) await wait(55);   // 히트스톱 — 2x에선 1/2로 줄어 자동 모드가 경쾌하다
         const ls = (b.lifesteal||0) + (f.lifesteal||0);
         if(ls>0){
           const heal = healPlayer(Math.max(1, Math.round(dmg*ls)), {skill:true});
@@ -3929,11 +3940,7 @@ function htmlBattle(){
     <div class="ctrlRow">
       <button class="btn autoBtn ${G.autoPaused?'paused':(G.auto?'on':'')}" data-act="toggleAuto">${G.autoPaused? '자동 일시정지':('자동 '+(G.auto?'ON':'OFF'))}</button>
       <button class="btn skipBtn" id="skipBtn" data-act="passTurn">턴 넘김</button>
-      <div class="seg" id="segSpd">
-        <button data-act="setSpd" data-n="1" class="${G.spd===1?'on':''}">1x</button>
-        <button data-act="setSpd" data-n="2" class="${G.spd===2?'on':''}">2x</button>
-        <button data-act="setSpd" data-n="3" class="${G.spd===3?'on':''}">3x</button>
-      </div>
+      <button class="btn spdBtn${G.spd===1?' slow':''}" id="spdBtn" data-act="setSpd" data-n="${G.spd===1?2:1}" aria-label="전투 배속 ${G.spd}x — 누르면 ${G.spd===1?2:1}x">배속 ${G.spd}x</button>
       <button class="btn ghost" data-act="flee">도주</button>
     </div>
   </div>`;
@@ -4655,7 +4662,7 @@ function htmlHelpSheet(){
     <li>두 갈래 문 중 하나를 골라 한 층씩 오른다. 위의 4칸은 각 문 뒤에 이어질 다음 방 미리보기.</li>
     <li>10층마다 보스 — 10층 <b>고대의 패왕</b>, 20층 <b>심연의 대공</b>, 30층 몰락한 성기사왕, 40층 망령 군주, 50층 시초의 망자, 100층 <b>탑의 주인</b>. 그 뒤로 무한 등반.</li>
     <li>죽으면 영구 사망. 영혼석이 정산되어 직업 해금·실험실 부품에 쓰이고, 캐릭터는 <b>떠돌이 시체</b>로 남아 다음 등반의 시체 방에서 만난다.</li>
-    <li>자동 전투는 1x / 2x / 3x 배속으로 돌릴 수 있다(기본·시작 배속 3x). 메뉴에서 방 자동 이동·장비 자동 분해·스킬 자동 패스·보스에서 멈춤을 따로 켜고 끌 수 있다(기본: 방·장비·스킬은 직접 고름, 보스도 자동으로 진행).</li>
+    <li>자동 전투는 1x / 2x 두 단계 배속으로 돌릴 수 있다(기본·시작 배속 2x, 전투 화면의 <b>배속</b> 버튼을 누르면 2x ↔ 1x). 메뉴에서 방 자동 이동·장비 자동 분해·스킬 자동 패스·보스에서 멈춤을 따로 켜고 끌 수 있다(기본: 방·장비·스킬은 직접 고름, 보스도 자동으로 진행).</li>
   </ul></div>`;
 }
 /* ── v5-3 — 등반 시작 화면 계약·룬 미니 선택 시트 (기존 crRow 모양 그대로) ── */
@@ -4943,11 +4950,22 @@ const ACT = {
     if(canAuto()) kickAuto();
   },
   setSpd(d){
-    G.spd = parseInt(d.n, 10) || 1;
+    /* v5-9 — 2x ↔ 1x 토글(3x 없음). data-n이 3이어도 2로 클램프 */
+    const cur = clampSpd(G.spd);
+    const has = d && d.n !== undefined && d.n !== '';
+    G.spd = clampSpd(has ? d.n : (cur === 1 ? 2 : 1));
+    LS.set(SPD_KEY, G.spd);
+    P.autoCfg.speed = G.spd; saveAutoCfg();
     document.documentElement.style.setProperty('--spd', G.spd);
     SFX.click();
-    const seg = document.getElementById('segSpd');
-    if(seg){ Array.from(seg.children).forEach(b=>b.classList.toggle('on', parseInt(b.dataset.n,10)===G.spd)); }
+    const btn = document.getElementById('spdBtn');
+    if(btn){
+      const nx = G.spd === 1 ? 2 : 1;
+      btn.classList.toggle('slow', G.spd === 1);
+      btn.textContent = '배속 ' + G.spd + 'x';
+      btn.dataset.n = String(nx);
+      btn.setAttribute('aria-label', '전투 배속 ' + G.spd + 'x — 누르면 ' + nx + 'x');
+    }
   },
   async flee(){
     const b = G.battle;
