@@ -175,6 +175,13 @@ DATA.TAGS = {
   dice:    {nm:'도박', col:'#ff9a5a', desc:'주사위 운을 시험한다 — 대박 아니면 함정'},
   boss:    {nm:'보스', col:'#ff5b5b', desc:'층계의 주인과 결전'},
 };
+/* v5-10 — 베리드본즈2식 '보상 방' 배지: 일반 마물 방에 붙어 클리어 시 해당 보상을 확정 지급한다 */
+DATA.ROOM_REWARDS = {
+  gear:     {nm:'장비', col:'#ffd166', ico:'⚔', desc:'클리어 시 장비 확정 드롭'},
+  skill:    {nm:'스킬', col:'#8fd3ff', ico:'📜', desc:'클리어 시 스킬 선택 확정'},
+  rune:     {nm:'룬',   col:'#c79bff', ico:'✦', desc:'클리어 시 룬 확정 획득'},
+  contract: {nm:'계약', col:'#ff9a5a', ico:'◈', desc:'클리어 시 계약 확정 획득'},
+};
 
 /* 마물 (floor 1 기준 스탯, w=출현 가중치) */
 DATA.MONSTERS = [

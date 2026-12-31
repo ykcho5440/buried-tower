@@ -771,12 +771,13 @@ function uniqListHtml(it){
 /* 고유(★★★★★) 드롭 확률 — 보스(10층 단위)·재앙·정예 고층(15층+)에서만, 일반 전투에서는 절대 안 나온다 */
 function uniqueDropChance(e, F){
   if(!e) return 0;
+  /* v5-10 — 초반(1~20층) 고유·금기 드롭률을 살짝 죔(보스 10층 20%→14% · 20층 24%→18% · 재앙 15/10%→10/6% · 정예 15층+ 7%→5%) */
   if(e.kind==='boss'){
     if(F < 10) return 0;
-    return Math.min(0.42, 0.20 + Math.floor(F/10 - 1)*0.04);   // 10층 20% · 20층 24% · 30층 28% … 최대 42%
+    return Math.min(0.42, 0.14 + Math.floor(F/10 - 1)*0.04);   // 10층 14% · 20층 18% · 30층 22% … 최대 42%
   }
-  if(e.kind==='calamity') return (F>=5? 0.15 : 0.10) + Math.min(0.06, Math.floor(F/10)*0.01);
-  if(e.kind==='elite' && F >= 15) return 0.07 + Math.min(0.08, Math.floor((F-15)/10)*0.025);
+  if(e.kind==='calamity') return (F>=5? 0.10 : 0.06) + Math.min(0.06, Math.floor(F/10)*0.01);
+  if(e.kind==='elite' && F >= 15) return 0.05 + Math.min(0.08, Math.floor((F-15)/10)*0.025);
   return 0;
 }
 function itemLinesHtml(it, cmp){
@@ -909,12 +910,18 @@ function rollEnvCount(){
   const r = Math.random();
   return r < 0.25? 0 : (r < 0.80? 1 : 2);
 }
-function genRoom(F){
+/* v5-10 — 재앙 방 희소화: 가중치 4 → 1.2 (방 하나당 약 4% → 약 1.2%), 3층 미만은 등장하지 않는다.
+   한 쌍(2택)에 최대 1개, 한 화면(현재 1쌍 + 미리보기 2쌍 = 6방)에 최대 1개로 제한한다. */
+const CALAMITY_W = 1.2;
+function isCalamityRoom(r){ return !!(r && r.tags && r.tags.includes('calamity')); }
+function genRoom(F, opts){
+  opts = opts || {};
   const hasCorpse = P.corpses.length > 0;
+  const calW = (opts.noCal || F < 3)? 0 : CALAMITY_W;
   const table = [
     {type:'battle', w:40},
     {type:'elite', w:11},
-    {type:'calamity', w:4},
+    {type:'calamity', w: calW},
     {type:'treasure', w:9},
     {type:'bonfire', w:9},
     {type:'altar', w:7},
@@ -939,7 +946,8 @@ function genRoom(F){
   }
   return {type:'battle', kind:'battle', tags:['maul'], enemy: genEnemy(F,'battle'), floor:F};
 }
-function genPair(F){
+function genPair(F, opts){
+  opts = opts || {};
   if(F % 10 === 0){
     /* 보스방에도 환경 태그가 1~2개 붙는다 (원작: 보스+결계 / 보스+비밀통로 / 보스+수몰 …) */
     const bEnv = rollEnvTags(Math.random()<0.55? 1 : 2);
@@ -947,7 +955,33 @@ function genPair(F){
     const rest = {type:'rest', tags:['rest'], floor:F};
     return Math.random()<0.5? [boss, rest] : [rest, boss];
   }
-  return [genRoom(F), genRoom(F)];
+  /* v5-10 — 같은 선택지 쌍에 재앙이 둘 겹치지 않게: 앞 방이 재앙이면 뒤 방은 재앙 금지 */
+  const a = genRoom(F, opts);
+  const b = genRoom(F, (opts.noCal || isCalamityRoom(a))? {noCal:true} : null);
+  /* v5-10 — 보상 방 배지(베리드본즈2식): 일반 마물 방의 절반가량에 확정 보상 배지를 붙이고,
+     한 쌍(좌/우 선택지)에서는 서로 다른 배지가 뜨게 해 '지금 필요한 파밍 방'을 고르게 한다 */
+  let firstRew = null;
+  for(const rm of [a, b]){
+    if(rm.type==='battle' && rm.kind==='battle' && Math.random() < REWARD_ROOM_CHANCE){
+      rm.reward = rollRoomReward(firstRew);
+      if(!firstRew) firstRew = rm.reward;
+    }
+  }
+  return [a, b];
+}
+/* v5-10 — 보상 방 배지 확률/배분: 일반 전투 방 50% · 장비 35 / 스킬 30 / 룬 20 / 계약 15 */
+const REWARD_ROOM_CHANCE = 0.50;
+const REWARD_POOL = [{k:'gear', w:35}, {k:'skill', w:30}, {k:'rune', w:20}, {k:'contract', w:15}];
+function rollRoomReward(avoid){
+  const pool = REWARD_POOL.filter(x=>x.k!==avoid);
+  return weighted(pool).k;
+}
+/* v5-10 — 화면에 보이는 3쌍(현재 1쌍 + 미리보기 2쌍 = 6방)에 재앙은 최대 1개만 */
+function genPreviewPairs(F, hasCal){
+  const l = genPair(F, hasCal? {noCal:true} : null);
+  const lCal = hasCal || l.some(isCalamityRoom);
+  const r = genPair(F, lCal? {noCal:true} : null);
+  return {l, r};
 }
 
 /* ─────────── 런 생명주기 ─────────── */
@@ -1043,7 +1077,8 @@ function buildRun(job, reg){
     const grar = (reg.gearRar==null)? 2 : reg.gearRar;
     for(const slot of DATA.SLOT_ORDER) r.equip[slot] = genItem(F0, {slot, rarity:grar});
   }
-  G.tree = { cur:null, pair: genPair(F0), pv:{l: genPair(F0+1), r: genPair(F0+1)}, side:null, boss:null };
+  const p0 = genPair(F0);
+  G.tree = { cur:null, pair: p0, pv: genPreviewPairs(F0+1, p0.some(isCalamityRoom)), side:null, boss:null };
   P.stats.runs++; saveStats();
   G.queue = []; G.battle = null; G.loot = null; G.skPick = null; G.event = null; G.bonfireSub = null; G.dice = null;
   G.auto = true; G.autoPaused = false; G.autoHold = false; G.autoStopNoted = -1;   // 새 등반은 "전투만 자동" ON으로 시작
@@ -1119,7 +1154,7 @@ function advanceFloor(){
   }
   const bossRoom = (t.pair||[]).find(x=>x.type==='boss');
   if(bossRoom){ t.boss = bossRoom; t.pv = null; }
-  else { t.boss = null; t.pv = {l: genPair(F+1), r: genPair(F+1)}; }
+  else { t.boss = null; t.pv = genPreviewPairs(F+1, (t.pair||[]).some(isCalamityRoom)); }
   saveRun();
 }
 function runQueue(){
@@ -1168,7 +1203,7 @@ function secretPassage(room){
     r.souls += sGain; P.souls += sGain; saveSouls(); SFX.coin();
     banner('숨은 보물방', 'gold', 0.8);
     G.queue = [()=> showLoot(item, 'treasure')];
-    if(Math.random()<0.5) G.queue.push(()=> showSkillPick('treasure'));
+    if(Math.random()<0.25) G.queue.push(()=> showSkillPick('treasure'));
     G.event = {kind:'secret', title:'비밀통로', lines:[
       ['비밀통로', '숨겨진 보물방을 찾았다'],
       ['영혼석', `+${sGain} ◆`],
@@ -1187,7 +1222,7 @@ function doSecretJump(jump){
   t.pair = genPair(F);
   const bossRoom = (t.pair||[]).find(x=>x.type==='boss');
   if(bossRoom){ t.boss = bossRoom; t.pv = null; }
-  else { t.boss = null; t.pv = {l: genPair(F+1), r: genPair(F+1)}; }
+  else { t.boss = null; t.pv = genPreviewPairs(F+1, (t.pair||[]).some(isCalamityRoom)); }
   saveRun();
   G.battle = null; G.autoPaused = false;
   G.scr = 'room'; render(); checkAutoRoom();
@@ -1222,7 +1257,7 @@ function enterRoom(room){
     const sGain = Math.round((11 + r.floor*2.2) * (1 + (labBonus().soulPct||0)));
     r.souls += sGain; P.souls += sGain; saveSouls(); SFX.coin();
     G.queue = [()=> showLoot(item, 'treasure')];
-    if(Math.random()<0.35) G.queue.push(()=> showSkillPick('treasure'));
+    if(Math.random()<0.20) G.queue.push(()=> showSkillPick('treasure'));
     if(Math.random()<0.14) G.queue.push(()=> dropContractOrRune('treasure'));
     G.scr='event';
     G.event = {kind:'treasure', title:'보물', lines:[['영혼석', '+'+sGain+' ◆'], ['궤짝', '안에서 장비가 나왔다'], ['계속', '유물을 확인한다']], next: runQueue};
@@ -2219,8 +2254,11 @@ async function onEnemyDead(){
 function computeDrop(e, b){
   const F = G.run.floor;
   if(e.kind==='corpse' && e.corpseItem) return JSON.parse(JSON.stringify(e.corpseItem));
-  const guaranteed = (e.kind==='boss' || e.kind==='elite' || e.kind==='calamity');
-  let chance = e.kind==='battle'? 0.42 : 1;
+  const rw = (b && b.room && b.room.reward) || null;      // v5-10 — 보상 방 배지
+  const gearRoom = rw === 'gear';
+  const guaranteed = (e.kind==='boss' || e.kind==='elite' || e.kind==='calamity') || gearRoom;
+  /* v5-10 — 일반 전투 드롭 0.42 → 0.12(보상 방 없음). [⚔ 장비] 보상 방은 100% 확정 + 등급 소폭 보너스 */
+  let chance = e.kind==='battle'? (gearRoom? 1 : 0.12) : 1;
   if(b && b.tags && b.tags.includes('tomb')) chance += 0.2;
   if(b && b.dropBonus) chance += b.dropBonus;
   if(!guaranteed && Math.random() > chance) return null;
@@ -2230,7 +2268,7 @@ function computeDrop(e, b){
   else if(e.kind==='calamity') rarity = 3;
   else if(e.kind==='boss') rarity = F>=20? 3 : 2;
   else if(e.kind==='elite') rarity = rollRarity(F, 1);
-  else rarity = rollRarity(F, (b && b.tags && (b.tags.includes('tomb') || b.tags.includes('trace')))? 1 : 0);
+  else rarity = rollRarity(F, ((gearRoom || (b && b.tags && (b.tags.includes('tomb') || b.tags.includes('trace'))))? 1 : 0) + (gearRoom? 1 : 0));
   return genItem(F, {rarity});
 }
 
@@ -2255,18 +2293,26 @@ function victory(){
   G.queue = [];
   const drop = computeDrop(e, b);
   if(drop) G.queue.push(()=> showLoot(drop, e.kind==='corpse'? 'corpse' : 'drop'));
-  /* 계약·룬 드롭 — 보스 확정권은 높게, 정예·재앙은 드물게 */
+  /* 계약·룬 드롭 — 보스 확정권은 높게, 정예·재앙은 드물게 (v5-10: 정예 0.08 → 0.04 · 보상 방에서 확정 획득) */
+  const rw = (b.room && b.room.reward) || null;
   let crChance = 0;
   if(e.kind==='boss') crChance = 0.45;
   else if(e.kind==='calamity') crChance = 0.20;
-  else if(e.kind==='elite') crChance = 0.08;
+  else if(e.kind==='elite') crChance = 0.04;
   if(crChance > 0 && Math.random() < crChance) G.queue.push(()=> dropContractOrRune(e.kind));
-  for(let k=0;k<lvUps;k++) G.queue.push(()=> showSkillPick('levelup'));
+  /* v5-10 — 보상 방 배지 확정 지급 */
+  if(rw==='skill') G.queue.push(()=> showSkillPick('room'));
+  else if(rw==='rune') G.queue.push(()=> dropContractOrRune('room', 'rune'));
+  else if(rw==='contract') G.queue.push(()=> dropContractOrRune('room', 'contract'));
+  /* v5-10 — 레벨업 스킬 선택은 매 레벨업 → 3레벨마다(3·6·9·12… 통과 시)만. 그 사이는 [📜 스킬] 보상 방에서 */
+  const skUps = Math.floor(r.lv/3) - Math.floor(lvBefore/3);
+  for(let k=0;k<Math.min(skUps, lvUps);k++) G.queue.push(()=> showSkillPick('levelup'));
   const lines = [
     ['처치', b.dark? '???' : e.nm],
     ['경험치', '+'+xp+' XP'+(lvUps? ` · LEVEL UP! Lv.${r.lv}` : '')],
     ['영혼석', '+'+sGain+' ◆'],
   ];
+  if(rw && DATA.ROOM_REWARDS[rw]) lines.push(['보상 방', DATA.ROOM_REWARDS[rw].ico+' '+DATA.ROOM_REWARDS[rw].nm+' — '+DATA.ROOM_REWARDS[rw].desc]);
   if(e.kind==='boss') lines.push(['격파', '층계의 지배자가 쓰러졌다']);
   if(e.kind==='boss'){
     const reg = DATA.regionOf(r.floor);
@@ -2363,9 +2409,9 @@ function equipCr(kind, id){
   const st = totalStats(); if(G.run.hp > st.hpMax) G.run.hp = st.hpMax;   // 최대 HP −10% 계약 장착 시 현재 HP도 즉시 맞춘다
   saveRun(); return true;
 }
-/* 보스·정예·보물·도박 방 드롭 — 획득 결과 화면 */
-function dropContractOrRune(src){
-  const kind = Math.random()<0.5? 'contract' : 'rune';
+/* 보스·정예·보물·도박 방 드롭 — 획득 결과 화면 (v5-10: 보상 방에서 kind 강제 가능) */
+function dropContractOrRune(src, forceKind){
+  const kind = (forceKind==='contract' || forceKind==='rune')? forceKind : (Math.random()<0.5? 'contract' : 'rune');
   const res = crGrant(kind);
   SFX.levelup(); toast(crResText(kind, res));
   const T = DATA.TIERS[res.def.tier];
@@ -3668,10 +3714,15 @@ function crSlotBtnHtml(kind){
     <span class="xTx"><b><em class="xK" style="color:${T.col}">${kn}</em> <span style="color:${T.col}">${def.nm}</span> <em class="xLv">Lv.${lv}</em></b><small>${line0}</small></span>
   </button>`;
 }
+/* v5-10 — 보상 방 배지 칩 (라벨 앞에 미니 칩으로) */
+function roomRewardChip(room){
+  const rw = room && room.reward; const R = rw && DATA.ROOM_REWARDS[rw]; if(!R) return '';
+  return `<span class="rc-tag rew rew-${rw}" style="border-color:${R.col};color:${R.col}" aria-label="보상 방 — ${R.desc}">${R.ico} ${R.nm}</span>`;
+}
 function roomCard(room, kind, side){
   const cls = roomClass(room);
   const prim = roomPrimaryTag(room);
-  const tags = (room.tags||[]).filter(k=>k!=='maul' && k!==prim).map(k=>{
+  const tags = roomRewardChip(room) + (room.tags||[]).filter(k=>k!=='maul' && k!==prim).map(k=>{
     const T = DATA.TAGS[k]; if(!T) return '';
     return `<span class="rc-tag${k==='secret'?' sec':''}" style="border-color:${T.col}99;color:${T.col}">${T.nm}</span>`;
   }).join('');
@@ -3729,7 +3780,10 @@ function htmlRoom(){
     const R = DATA.RARITY[it.rar]; const isU = it.rar>=4; const us = uniqList(it);
     const fgN = us.filter(u=>isForbidden(u.k)).length;
     const flame = itemFlame(it);
-    return `<button class="eqTile${isU?' uq':''}${fgN?' fg':''}${flame?' flameBorder':''}" data-act="itemInfo" data-slot="${slot}" style="border-color:${fgN? '#ff4d6d' : (isU? R.col : R.col+'66')}" aria-label="${it.nm} (${R.nm} ${R.stars}성) ${SN} 자세히 보기">${flame? '<span class="flameFx" aria-hidden="true"></span>':''}<span class="eqIco">${ART.item(slot, R.col, it.nm, isU? {col2:R.col2} : null)}</span><span class="etK" style="color:${R.col}">${SN}</span><b class="etN" style="color:${R.col}">${it.nm}</b>${fgN? '<span class="etFg">금기</span>':(isU? '<span class="etUq">★5</span>':'')}</button>`;
+    /* v5-10 — 좁은 5슬롯 타일 이름: 등급 접두어(전설의·영웅의·단단한)는 색·불꽃 테두리로 이미 드러나므로 타일 표기에서만 생략 */
+  const dn = it.nm.replace(/^(전설의|영웅의|단단한)\s+/, '');
+  const dnCls = dn.length >= 7? ' lg' : '';
+  return `<button class="eqTile${isU?' uq':''}${fgN?' fg':''}${flame?' flameBorder':''}" data-act="itemInfo" data-slot="${slot}" style="border-color:${fgN? '#ff4d6d' : (isU? R.col : R.col+'66')}" aria-label="${it.nm} (${R.nm} ${R.stars}성) ${SN} 자세히 보기">${flame? '<span class="flameFx" aria-hidden="true"></span>':''}<span class="eqIco">${ART.item(slot, R.col, it.nm, isU? {col2:R.col2} : null)}</span><span class="etK" style="color:${R.col}">${SN}</span><b class="etN${dnCls}" style="color:${R.col}">${dn}</b>${fgN? '<span class="etFg">금기</span>':(isU? '<span class="etUq">★5</span>':'')}</button>`;
   }).join('');
   const roomSkillChips = r.skills.map((s,i)=>{
     const sk = DATA.SKILLS[s.id]; const el = DATA.ELS[sk.el]; const T = DATA.tierOf(sk);
@@ -3890,7 +3944,7 @@ function meEquipRowHtml(){
     const SN = DATA.SLOT_NM[slot];
     if(!it) return `<button class="meEqBtn empty" data-act="itemInfo" data-slot="${slot}" aria-label="${SN} 비어 있음 — 자세히 보기"><span class="meEqIco">${ART.item(slot,'#6c6478', SN)}</span><span class="meEqName">${SN} · 없음</span></button>`;
     const R = DATA.RARITY[it.rar]; const isU = it.rar>=4; const flame = itemFlame(it);
-    return `<button class="meEqBtn${isU?' uq':''}${flame?' flameBorder':''}" data-act="itemInfo" data-slot="${slot}" style="border-color:${isU? R.col : R.col+'66'}" aria-label="${it.nm} (${R.nm} ${R.stars}성) ${SN} 자세히 보기"><span class="meEqIco">${ART.item(slot, R.col, it.nm, isU? {col2:R.col2} : null)}</span><span class="meEqName" style="color:${R.col}">${it.nm}</span></button>`;
+    return `<button class="meEqBtn${isU?' uq':''}${flame?' flameBorder':''}" data-act="itemInfo" data-slot="${slot}" style="border-color:${isU? R.col : R.col+'66'}" aria-label="${it.nm} (${R.nm} ${R.stars}성) ${SN} 자세히 보기"><span class="meEqIco">${ART.item(slot, R.col, it.nm, isU? {col2:R.col2} : null)}</span><span class="meEqName${it.nm.replace(/^(전설의|영웅의|단단한)\s+/, '').length >= 7? ' lg':''}" style="color:${R.col}">${it.nm.replace(/^(전설의|영웅의|단단한)\s+/, '')}</span></button>`;
   }).join('')}</div>`;
 }
 function refreshSkillBtns(){
@@ -4421,7 +4475,7 @@ function htmlSkillPick(){
     for(let k=0;k<nx.length;k++){ if(!cur[k] || cur[k][1]!==nx[k][1] || cur[k][2]!==nx[k][2]) upRows.push(k); }
     const deltas = upRows.map(k=>`${nx[k][0]} ${cur[k][1]} → <b>${nx[k][1]}</b>`);
     const deltaHtml = deltas.length ? `강화 변화 — ${deltas.join(' · ')}` : '위력 수치는 그대로 — 지속·회복 효과가 강화된다';
-    body = `<div class="lootTitle dupTitle"><h2>★ 중복 획득! 강화 찬스!</h2><p>${sp.from==='levelup'? '레벨 업' : '보물'} — 이미 가진 스킬이 다시 나왔다</p></div>
+    body = `<div class="lootTitle dupTitle"><h2>★ 중복 획득! 강화 찬스!</h2><p>${sp.from==='levelup'? '레벨 업' : (sp.from==='room'? '보상 방' : '보물')} — 이미 가진 스킬이 다시 나왔다</p></div>
     <div class="dupHero tier-${T.k}" style="border-color:${T.col}">
       <div class="dupIco" style="filter:drop-shadow(0 0 10px ${T.col})">${ART.skillIcon(sk)}</div>
       <div class="dupTx">
@@ -4452,7 +4506,7 @@ function htmlSkillPick(){
     }
     const Tn = DATA.tierOf(sk); const eln = DATA.ELS[sk.el];
     const newStrip = `<div class="spStrip tier-${Tn.k}" style="border-color:${Tn.col}"><span class="spsK">새 스킬</span><b style="color:${Tn.col}">${sk.nm}</b>${tierBadgeHtml(sk)}<span class="tag" style="border-color:${eln.col};color:${eln.col}">${eln.nm}</span><span class="tag">CD ${sk.cd}</span></div>`;
-    body = `<div class="lootTitle"><h2>새 스킬</h2><p>${sp.from==='levelup'? '레벨 업 — 스킬 하나를 배운다' : '보물에서 발견한 스킬'}</p></div>
+    body = `<div class="lootTitle"><h2>새 스킬</h2><p>${sp.from==='levelup'? '레벨 업 — 스킬 하나를 배운다' : (sp.from==='room'? '보상 방 — 스킬을 얻는다' : '보물에서 발견한 스킬')}</p></div>
     ${sel==null ? skPickNewCardHtml(sp.skillId) : newStrip}
     <div class="hintLine spHint">칸을 터치해 비교 — 초록 ▲ = 교체 추천</div>
     <div class="slotGrid">${[0,1,2,3,4].map(i=>skPickSlotHtml(i, sel, {rec: recs[i]})).join('')}</div>
@@ -4622,10 +4676,12 @@ function htmlHelpSheet(){
   <div class="helpSec"><h4>등급 — 스킬·장비 공통 5단계 (별 5개 만점)</h4><ul>
     <li><b style="color:#9aa0a6">일반 ★☆☆☆☆</b> → <b style="color:#4da6ff">희귀 ★★☆☆☆</b> → <b style="color:#b66dff">영웅 ★★★☆☆</b> → <b style="color:#ffca42">전설 ★★★★☆</b> → <b style="color:#ff4d6d">고유 ★★★★★</b></li>
     <li><b>스킬 등급</b>은 기준 영웅(주스탯 30·15층)에서의 턴당 기대 점수와 고유 효과로 매긴다. 스킬 선택 화면은 <b>지금 내 스탯 기준 종합 점수</b>로 새 스킬과 고친 칸을 비교해 <b>▲ 새 스킬이 더 좋아요 / ≒ 취향 차이 / ▼ 기존 유지 추천</b>을 바로 알려준다.</li>
-    <li><b>고유 장비(★★★★★)</b> — 전설 위의 최상위 등급. 전설보다 기본 스탯이 약 +40% 높고, <b>고유 능력 2종</b>이 붙는다. 10층 단위 <b>보스</b>(10층 13%·20층 16%·30층 19%…), <b>재앙</b>, <b>15층+ 정예</b>에서만 드물게 나온다(일반 전투에서는 안 나온다). 분해 시 영혼석 260+. <b>60% 확률로 원작 '전설의 무구' 155종</b>(무기 54·투구 10·방어구 45·장갑 11·장신구 35) 중 하나의 이름과 대표 패시브가 붙는다.</li>
+    <li><b>고유 장비(★★★★★)</b> — 전설 위의 최상위 등급. 전설보다 기본 스탯이 약 +40% 높고, <b>고유 능력 2종</b>이 붙는다. 10층 단위 <b>보스</b>(10층 14%·20층 18%·30층 22%…), <b>재앙</b>(10%), <b>15층+ 정예</b>(5%~)에서만 드물게 나온다(일반 전투에서는 안 나온다). 분해 시 영혼석 260+. <b>60% 확률로 원작 '전설의 무구' 155종</b>(무기 54·투구 10·방어구 45·장갑 11·장신구 35) 중 하나의 이름과 대표 패시브가 붙는다.</li>
     <li>등급마다 색·별이 같다: 회색/파랑/보라/금색/진홍·황금 이중 광택.</li>
   </ul></div>
-  <div class="helpSec"><h4>방 태그 (한 방에 1~3개가 랜덤으로 붙는다)</h4><ul>${tags}</ul></div>
+  <div class="helpSec"><h4>방 태그 (한 방에 1~3개가 랜덤으로 붙는다)</h4><ul>${tags}
+    <li><b>보상 방 배지</b> — 일반 마물 방의 절반가량에 <b style="color:#ffd166">⚔ 장비</b> · <b style="color:#8fd3ff">📜 스킬</b> · <b style="color:#c79bff">✦ 룬</b> · <b style="color:#ff9a5a">◈ 계약</b> 배지가 붙는다(한 쌍에서는 서로 다른 배지). 클리어하면 그 보상이 확정 지급된다 — 장비 100% 드롭 · 스킬 선택 · 룬/계약 획득. 배지 없는 일반 전투의 장비 드롭은 12%뿐이고, 레벨업 스킬 선택은 3레벨마다(3·6·9·12…) 한 번뿐이니 필요한 파밍 방을 골라 들어가라. 재앙 방은 3층부터 아주 드물게(화면당 최대 1개) 나온다.</li>
+  </ul></div>
   <div class="helpSec"><h4>전투 규칙</h4><ul>
     <li>1턴 = 스킬 1회. 스킬마다 고유 쿨타임이 있다.</li>
     <li><b>턴 미소모(선제)</b> 스킬은 턴을 넘기지 않고 연달아 쓸 수 있다 (턴당 최대 2회).</li>

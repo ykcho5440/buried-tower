@@ -1,5 +1,5 @@
 /* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응) */
-const CACHE = 'buried-tower-v5-9';
+const CACHE = 'buried-tower-v5-10';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
@@ -8,7 +8,7 @@ const ASSETS = [
   './audio/bgm_abyss.mp3', './audio/bgm_boss.mp3', './audio/bgm_finalboss.mp3',
   './icons/icon-192.png', './icons/icon-512.png',
   './img/bg_stage.webp', './img/bg_tower.webp', './img/el_holy.webp', './img/el_magic.webp',
-  './img/el_physical.webp', './img/el_pierce.webp', './img/el_poison.webp', './img/foe_armor.webp',
+  './img/el_physical.webp', './img/el_pierce.webp', './img/el_poison.webp', './img/eq_gloves.webp', './img/eq_helm.webp', './img/foe_armor.webp',
   './img/foe_bat.webp', './img/foe_duke.webp', './img/foe_eldritch.webp', './img/foe_ghoul.webp',
   './img/foe_hound.webp', './img/foe_king.webp', './img/foe_king_t.webp', './img/foe_lich.webp',
   './img/foe_paladin.webp', './img/foe_skeleton.webp', './img/foe_spider.webp', './img/foe_towerlord.webp',

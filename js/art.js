@@ -64,13 +64,17 @@ ART.elIcon = function(el){
   return _artImg('el_' + k, 'el-img');
 };
 
-/* ─────────── 장비 일러스트 (13종 유형) ─────────── */
+/* ─────────── 장비 일러스트 (15종 유형 — v5-10 투구·장갑 전용 아이콘 추가) ─────────── */
 const ITEM_KIND = {
   weapon(nm){ const n = nm||''; if(/도끼/.test(n)) return 'axe'; if(/창/.test(n)) return 'spear'; if(/철퇴|파쇄봉/.test(n)) return 'mace'; if(/낫/.test(n)) return 'scythe'; if(/단검|갈퀴|이빨/.test(n)) return 'dagger'; return 'sword'; },
+  helm(nm){ return 'helm'; },
   armor(nm){ return /로브|예복|누더기|조끼/.test(nm||'')? 'robe' : 'plate'; },
+  gloves(nm){ return 'gloves'; },
   acc(nm){ const n = nm||''; if(/반지/.test(n)) return 'ring'; if(/성배/.test(n)) return 'chalice'; if(/왕관/.test(n)) return 'crown'; if(/열쇠/.test(n)) return 'key'; return 'amulet'; }
 };
-const ITEM_KINDS = ['sword','axe','spear','mace','scythe','dagger','plate','robe','ring','amulet','chalice','crown','key'];
+const ITEM_KINDS = ['sword','axe','spear','mace','scythe','dagger','helm','plate','robe','gloves','ring','amulet','chalice','crown','key'];
+/* v5-10 — 투구·장갑은 전용 원화(eq_helm·eq_gloves), 나머지는 item_<유형> */
+function itemArtFile(kind){ return (kind==='helm' || kind==='gloves') ? 'eq_'+kind : 'item_'+kind; }
 /* opts.col2 — 고유(★★★★★) 장비의 이중 광택(진홍+황금) 링 + 오라 */
 ART.item = function(slot, col, nm, opts){
   col = col || '#d8d0e2';
@@ -80,7 +84,7 @@ ART.item = function(slot, col, nm, opts){
   if(ITEM_KINDS.indexOf(kind) < 0) kind = 'sword';
   const aura = `radial-gradient(circle at 50% 50%, ${col}cc 0%, ${col}55 42%, ${col}14 66%, transparent 78%)`;
   const ring = col2 ? `<span class="ia-ring" style="border-color:${col2};box-shadow:0 0 10px ${col2}cc, inset 0 0 9px ${col2}77"></span>` : '';
-  return `<span class="item-art${col2? ' uq' : ''}"><span class="ia-aura" style="background:${aura}"></span>${ring}<img class="art-img item-img" src="img/item_${kind}.webp" alt="" draggable="false" decoding="async"></span>`;
+  return `<span class="item-art${col2? ' uq' : ''}"><span class="ia-aura" style="background:${aura}"></span>${ring}<img class="art-img item-img" src="img/${itemArtFile(kind)}.webp" alt="" draggable="false" decoding="async"></span>`;
 };
 
 /* ─────────── 작은 UI 아이콘 ─────────── */
