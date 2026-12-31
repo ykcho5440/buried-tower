@@ -4,7 +4,9 @@
    img/ 폴더의 WebP 원화(로컬 에셋, 외부 URL 없음)로 렌더한다. */
 const ART = {};
 const ART_IMG = {
-  hero: {warrior:'hero_warrior', mage:'hero_mage', priest:'hero_priest', hunter:'hero_hunter', dragoon:'hero_dragoon', saintess:'hero_saintess'},
+  /* v5.16 — 신규 4직업 원화(h_assassin·h_necromancer·h_vampire·h_valkyrie) 등록 → 영웅 10종 */
+  hero: {warrior:'hero_warrior', mage:'hero_mage', priest:'hero_priest', hunter:'hero_hunter', dragoon:'hero_dragoon', saintess:'hero_saintess',
+         assassin:'h_assassin', necromancer:'h_necromancer', vampire:'h_vampire', valkyrie:'h_valkyrie'},
   foe: ['skeleton','ghoul','bat','spider','wraith','armor','lich','hound','king','king_t','duke','paladin','eldritch','towerlord'],
   room: ['battle','elite','calamity','boss','bonfire','rest','treasure','altar','corpse','gate'],
   el: ['physical','magic','holy','poison','pierce']
@@ -14,11 +16,11 @@ function _artImg(file, cls, extra){
   return `<img class="art-img${cls? ' '+cls : ''}" src="img/${file}.webp" alt="" draggable="false" decoding="async"${extra||''}>`;
 }
 
-/* ─────────── 영웅 (6종) ─────────── */
+/* ─────────── 영웅 (10종) ─────────── */
 ART.hero = function(job){
   const id = (job && job.id) || 'warrior';
-  const key = ART_IMG.hero[id] ? id : 'warrior';
-  return _artImg('hero_' + key, 'hero-img');
+  const file = ART_IMG.hero[id] || ART_IMG.hero.warrior;
+  return _artImg(file, 'hero-img');
 };
 
 /* ─────────── 마물 · 보스 (14종) ─────────── */

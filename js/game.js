@@ -109,6 +109,8 @@ function saveAutoCfg(){ LS.set('bt_auto_v4', P.autoCfg); LS.set('bt_auto_v3', P.
 if(!P.lab || typeof P.lab!=='object') P.lab = {owned:{}, equipped:[]};
 if(!Array.isArray(P.lab.equipped)) P.lab.equipped = [];
 if(!P.lab.owned) P.lab.owned = {};
+/* v5.16 — 장착 슬롯 3칸 → 5칸 확장: 구 3칸 저장은 그대로 유지하고, 중복·미보유·초과분만 안전하게 정리한다 */
+(function normalizeLab(){ const seen = {}; P.lab.equipped = P.lab.equipped.filter(id=>{ if(typeof id!=='string' || seen[id]) return false; seen[id]=1; return (P.lab.owned[id]||0) > 0; }).slice(0, DATA.LAB_SLOTS); })();
 if(!Array.isArray(P.corpses)) P.corpses = [];
 /* Batch 3 — 지역 · 계약 · 룬 · 도감 저장 정리 */
 if(!P.regions || typeof P.regions!=='object' || !Array.isArray(P.regions.unlocked)) P.regions = {unlocked:['crypt']};
@@ -155,6 +157,7 @@ const G = {
   abandonArm: false,
   savedRunInfo: null,
   labTab: 'part',
+  labUpFilter: 'all',
   codexTab: 'mon',
   subBack: null,
   dice: null,
@@ -249,10 +252,16 @@ function runHpCeil(st){
 }
 
 /* ─────────── 특성/장비 계산 ─────────── */
+/* v5.16 — 직업 특성: 망자의 주인(단말마 무시) · 천상의 방패(방벽 +2) · 그림자 보법(치명타·회피) · 피의 갈증(흡혈) */
+function jobTraitOf(jobId){ const j = DATA.JOB_MAP[jobId]; return (j && j.trait) || null; }
+/* 실험실 부품 20종(5칸 장착) — lv는 1~5. 상한이 필요한 값은 여기서 안전하게 클램프한다. */
 function labBonus(){
-  const o = {hpPct:0, dmgRed:0, reflect:0, barrier:0, soulPct:0, limitBreak:false, firstStrike:false, lifesteal:0};
-  for(const id of P.lab.equipped){
-    const lv = P.lab.owned[id]||0; if(!lv) continue;
+  const o = {hpPct:0, dmgRed:0, reflect:0, barrier:0, soulPct:0, limitBreak:false, firstStrike:false, lifesteal:0,
+    crit:0, defIgnore:0, cdCut:0, hastePwr:0, luckPct:0, aegisPct:0, xpPct:0, evade:0, unyielding:0, unyieldingHeal:0,
+    immune:false, noAgony:false, dmgUp:0, counter:0, venomPct:0, firstShieldPct:0};
+  const eqList = Array.isArray(P.lab.equipped) ? P.lab.equipped.slice(0, DATA.LAB_SLOTS) : [];
+  for(const id of eqList){
+    const lv = Math.min(DATA.LAB_MAX_LV, P.lab.owned[id]||0); if(!lv) continue;
     const def = DATA.LAB.find(l=>l.id===id); if(!def) continue;
     const val = def.base + def.per*(lv-1);
     if(id==='heart') o.hpPct += val;
@@ -260,10 +269,31 @@ function labBonus(){
     else if(id==='reflect') o.reflect += val/100;
     else if(id==='wall') o.barrier += val;
     else if(id==='greed') o.soulPct += val;
-    else if(id==='limit') o.limitBreak = true;
-    else if(id==='first') o.firstStrike = true;
+    else if(id==='limit'){ o.limitBreak = true; if(lv>=2) o.hpPct += 0.06*(lv-1); if(lv>=4) o.dmgUp += 0.05*(lv-3); }
+    else if(id==='first'){ o.firstStrike = true; if(lv>=2) o.crit += 0.05*(lv-1); if(lv>=4) o.firstShieldPct += 0.08*(lv-3); }
     else if(id==='fang') o.lifesteal += val;
+    /* v5.16 신규 부품 12종 */
+    else if(id==='noAgony'){ o.noAgony = true; if(lv>=2) o.dmgRed += 0.04*(lv-1); if(lv>=4) o.dmgUp += 0.05*(lv-3); }
+    else if(id==='critEye') o.crit += val;
+    else if(id==='pierceSeal') o.defIgnore += val;
+    else if(id==='hasteCore'){ o.cdCut += 1; if(lv>=2) o.hastePwr += 0.06*(lv-1); }
+    else if(id==='luckyDice') o.luckPct += val;
+    else if(id==='aegisCore') o.aegisPct += val;
+    else if(id==='sageRune') o.xpPct += val;
+    else if(id==='ghostStep') o.evade += val;
+    else if(id==='unyielding'){ o.unyielding += (lv<=1? 1 : (lv<=3? 2 : 3)); if(lv>=3) o.unyieldingHeal = Math.max(o.unyieldingHeal, lv>=5? 0.20 : 0.10); }
+    else if(id==='immuneCore'){ o.immune = true; if(lv>=2) o.hpPct += 0.05*(lv-1); if(lv>=4) o.dmgRed += 0.05*(lv-3); }
+    else if(id==='counterFang') o.counter += val;
+    else if(id==='venomMaster') o.venomPct += val;
   }
+  /* 안전 상한 — 받는 피해 감소 ≤ 75% · 방어 무시 ≤ 90% · 회피 ≤ 75% */
+  o.dmgRed = clamp(o.dmgRed, 0, 0.75);
+  o.defIgnore = clamp(o.defIgnore, 0, 0.9);
+  o.evade = clamp(o.evade, 0, 0.75);
+  o.luckPct = clamp(o.luckPct, 0, 2);
+  o.xpPct = clamp(o.xpPct, 0, 2);
+  o.crit = clamp(o.crit, 0, 1);
+  o.counter = clamp(o.counter, 0, 0.9);
   return o;
 }
 /* ─────────── Batch 3 — 계약·룬·지역·도감 헬퍼 ─────────── */
@@ -549,17 +579,22 @@ function totalStats(ov){
   s.hpMax = eq.spiritBody ? 1 : spiritBaseHp;                             // 영체(정신체) — 최대 HP 1
   s.spiritBaseHp = spiritBaseHp;
   s.def = Math.round(s.def);
-  s.crit = r1(s.crit + (cb.crit||0) + (rb.crit||0) + (r.critBonus||0));
+  const jt = jobTraitOf(r.job);                                       // v5.16 — 직업 특성
+  s.crit = r1(s.crit + (cb.crit||0) + (rb.crit||0) + (r.critBonus||0) + (lab.crit||0)*100 + (jt && jt.k==='ambush'? 12 : 0));
   s.lab = lab; s.eq = eq; s.cap = cap; s.cb = cb; s.rb = rb; s.pct = pc; s.hpDbl = hpDbl;
+  s.trait = jt;
   return s;
 }
 
 /* ─────────── 아이템 ─────────── */
 const STAT_NM = {hp:'최대 HP', str:'근력', dex:'기량', int:'지능', fai:'신앙', def:'방어', crit:'치명타'};
-function rollRarity(floor, bonus){
+function rollRarity(floor, bonus, luckMul){
   const w = [62, 26, 9, 3];
   const sh = Math.min(3, Math.floor(floor/12));
   w[0] = Math.max(14, w[0]-sh*9); w[1] = w[1]+sh*2; w[2] = w[2]+sh*3; w[3] = w[3]+sh*4;
+  /* v5.16 운명의 주사위 — 전설·고유 가중치 ×(1+행운) */
+  const lm = (luckMul && luckMul > 1) ? luckMul : 1;
+  if(lm > 1){ w[2] *= lm; w[3] *= lm; }
   let out = weightedIdx(w);
   if(bonus && Math.random() < 0.55){
     out = Math.min(3, out + (Math.random() < (0.2 + bonus*0.15) ? 2 : 1));
@@ -1388,8 +1423,11 @@ function startBattle(room, enemyDef){
   const kr = !!st.eq.kingsRoad;          // 왕의 길 — 모든 방의 효과(페널티) 무효화
   if(mods.ward && !kr){ wardN = rint(1,2); e.barrier = (e.barrier||0) + wardN; }   // 결계 — 적 방벽 +1~2
   const cb = st.cb || contractBonus(), rb = st.rb || runeBonus();
+  const jt = jobTraitOf(r.job) || {};             // v5.16 — 직업 특성
+  const lab = st.lab || labBonus();               // v5.16 — 실험실 부품 20종
   /* v5-7 생명력 — 전투 시작 시 방벽이 있으면 1개를 태워 최대 HP +25% (최대 8중첩) */
-  let baseBarrier = (st.eq.barrier||0) + (st.lab.barrier||0) + (cb.barrier||0) + (st.eq.dreadnote?1:0) + (rb.barrier||0);
+  let baseBarrier = (st.eq.barrier||0) + (lab.barrier||0) + (cb.barrier||0) + (st.eq.dreadnote?1:0) + (rb.barrier||0);
+  if(jt.k==='aegis') baseBarrier += 2;            // 발키리 — 천상의 방패: 전투 시작 방벽 +2
   let vitGained = false;
   if(st.eq.vitality && baseBarrier > 0){
     r.vitalityStacks = Math.min(8, (r.vitalityStacks||0) + 1);
@@ -1453,16 +1491,33 @@ function startBattle(room, enemyDef){
     firstStrike: !!(st.eq.firstStrike || st.lab.firstStrike || cb.firstStrike),
     isCorpseFight: enemyDef.kind==='corpse',
   };
+  /* ── v5.16 실험실 부품 12종 + 직업 특성 전투 보정 ── */
+  b.ignoreAgony = !!(b.ignoreAgony || lab.noAgony || jt.k==='deathlord');           // 단말마 봉인 · 네크로맨서
+  b.lifesteal = (b.lifesteal||0) + (jt.k==='bloodthirst'? 0.10 : 0);                 // 뱀파이어 — 피의 갈증
+  b.dmgRed = clamp((b.dmgRed||0), 0, 0.75);                                            // 받는 피해 감소 상한 75%
+  b.defIgnore = clamp((b.defIgnore||0) + (lab.defIgnore||0), 0, 0.9);               // 파갑의 인장 — 적 방어 무시(상한 90%)
+  b.dmgUp = (b.dmgUp||0) + (lab.dmgUp||0);
+  b.cdCut = (b.cdCut||0) + (lab.cdCut||0);                                          // 가속의 핵 — 모든 스킬 쿨타임 −1
+  b.hastePwr = lab.hastePwr||0;                                                     // 가속의 핵 Lv.2+ 위력 보너스
+  b.labCounter = Math.round((lab.counter||0)*100);                                  // 복수의 이빨 — 피격 시 반격
+  b.venomBoost = lab.venomPct||0;                                                   // 맹독의 샘 — 중독·출혈 지속 피해 증가
+  b.unyielding = (b.unyielding||0) + (lab.unyielding||0);
+  b.unyieldingHeal = lab.unyieldingHeal||0;
+  b.evadeAdd = (lab.evade||0) + (jt.k==='ambush'? 0.06 : 0);                       // 유령 걸음 · 암살자 — 회피(상한 75%)
+  b.labImmune = !!lab.immune;                                                       // 정화의 성배 — 상태이상·봉인 면역
+  if(b.labImmune){ b.statusImmune = true; b.seals = []; }
   if(b.eternalDark) b.dark = false;                 // 영원의 어둠 — 어둠 방 패널티 무시
   if(b.kingsRoad){ b.dark = false; b.flame = false; }   // 왕의 길 — 모든 방의 효과 무효화
   if(mods.trace){ b.dropBonus = (b.dropBonus||0) + 0.25; b.soulPct = (b.soulPct||0) + 0.35; }   // 흔적 — 전리품·영혼석 상승
   if(mods.tail){ for(const s of r.skills){ if(s.cd>0) s.cd = Math.max(0, s.cd-1); } }           // 순풍 — 쿨타임 −1
-  b.statusImmune = !!b.dreadnote || !!b.bloodArmor;   // 드레드노트 · 혈액 갑옷 — 상태이상 면역
+  b.statusImmune = !!b.dreadnote || !!b.bloodArmor || !!lab.immune;   // 드레드노트 · 혈액 갑옷 · 정화의 성배 — 상태이상 면역
   if(cb.shieldPct > 0) b.shield += Math.round(b.hpMax * cb.shieldPct);
+  if(lab.aegisPct > 0) b.shield += Math.round(b.hpMax * lab.aegisPct);        // 수호의 핵 — 전투 시작 보호막
+  if(lab.firstShieldPct > 0) b.shield += Math.round(b.hpMax * lab.firstShieldPct);   // 선제의 인장 Lv.4+
   if(b.spiritBody) b.shield += Math.round((st.spiritBaseHp || 1) * 0.25);   // 영체(정신체) — 시작 보호막 +25%
   if(vitGained) blog(`생명력 — 방벽 1을 태워 최대 HP +25% (${Math.min(8, G.run.vitalityStacks||0)}중첩)`, 'sys');
   if(e.id) markSeen('mon', e.id);
-  if(mods.seal && !b.kingsRoad && !b.bloodArmor){ b.seals = [rint(0,4)]; }
+  if(mods.seal && !b.kingsRoad && !b.bloodArmor && !lab.immune){ b.seals = [rint(0,4)]; }
   if(mods.flood && !b.kingsRoad){ for(const s of r.skills){ s.cd = Math.max(s.cd, rint(1,2)); } }
   G.battle = b;
   G.scr = 'battle';
@@ -1473,7 +1528,8 @@ function startBattle(room, enemyDef){
   if(mods.boss){ banner(e.nm, 'red'); SFX.boss(); blog(`${e.nm} — ${e.title||'층계의 지배자'}`, 'crit'); }
   else blog(b.dark? '어둠이 짙다. 저편에서 발소리가 다가온다.' : `${e.nm}이(가) 앞을 막았다.`, 'sys');
   if(mods.flood && !b.kingsRoad) blog('수몰 — 발목까지 물이 찬다. 스킬 쿨타임이 늘어난 채 시작한다.', 'warn');
-  if(mods.seal && !b.kingsRoad && !b.bloodArmor) blog(`봉인 — ${DATA.SKILLS[r.skills[b.seals[0]].id].nm}이(가) 봉인되었다.`, 'warn');
+  if(mods.seal && !b.kingsRoad && !b.bloodArmor && !lab.immune && b.seals.length) blog(`봉인 — ${DATA.SKILLS[r.skills[b.seals[0]].id].nm}이(가) 봉인되었다.`, 'warn');
+  if(mods.seal && lab.immune) blog('정화의 성배 — 봉인을 막아냈다.', 'sys');
   if(mods.torch) blog('횃불 — 시야가 밝다 (명중 +15%, 치명타 +10%)', 'sys');
   if(mods.flame && !b.kingsRoad) blog('화염 — 매 턴 살갗이 탄다.', 'warn');
   if(mods.ward && !b.kingsRoad) blog(`결계 — 적이 방벽 ${'*'.repeat(wardN)}을 두르고 있다.`, 'warn');
@@ -1613,7 +1669,8 @@ function calcPlayerHit(sk, s, pierce){
   const f = sk.fx||{};
   const stat = st[sk.st]||0;
   let base = stat * (DATA.skillPow(sk, s.lv)/100) * (1 + buffAtkVal() + (b.dmgUp||0));
-  if(b.bloodFlow && b.bloodFlowStacks > 0) base *= 1 + 0.05 * b.bloodFlowStacks;   // 혈류 — 잃은 피만큼 스킬 위력 누적
+  if(b.hastePwr > 0) base *= 1 + b.hastePwr;     // v5.16 가속의 핵 Lv.2+ — 스킬 위력 보너스
+  if(b.bloodFlow && b.bloodFlowStacks > 0) base *= 1 + 0.05 * b.bloodFlowStacks;   // 혈류 — 흘린 피만큼 스킬 위력 누적
   let critChance = st.crit + (b.buffs.critAddT>0? b.buffs.critAdd*100 : 0) + (b.torch? 10:0) + (b.condemn? 25:0);
   let crit = Math.random()*100 < critChance;
   if(b.oneShotAim) crit = true;                    // 일격필살 — 100% 치명타 확정
@@ -1956,7 +2013,10 @@ function hitPlayerRaw(dmg, meta){
       updateBattleHud(); return false;
     }
     if(b.unyielding>0){
-      b.unyielding--; b.hp = 1; banner('불굴!', 'gold'); blog('불굴 — 치명상을 HP 1로 버텼다!', 'sys');
+      b.unyielding--; b.hp = 1;
+      /* v5.16 불굴의 심장 Lv.3+ — 생존 후 HP 10%(Lv.5 20%) 회복 */
+      if(b.unyieldingHeal > 0) b.hp = Math.max(1, Math.round(b.hpMax * b.unyieldingHeal));
+      banner('불굴!', 'gold'); blog(`불굴 — 치명상을 버텼다! HP ${fmt(b.hp)}${b.unyielding>0? ` (남은 불굴 ${b.unyielding}회)` : ''}`, 'sys');
       updateBattleHud(); return false;
     }
     if(b.undying>0){
@@ -2056,7 +2116,7 @@ async function enemyPhase(){
   await wait(220);
   if(G.battle!==b || b.over) return;
   const e = b.e;
-  const dotMul = b.poisonMaster ? 2 : 1;   // 독의 달인 — 지속 피해 두 배
+  const dotMul = (b.poisonMaster ? 2 : 1) * (1 + (b.venomBoost||0));   // 독의 달인 × v5.16 맹독의 샘(중독·출혈 지속 피해 증가)
   // 적 DoT
   if(e.status.poison>0){
     const dmg = Math.round(e.status.poison * poisonUnit(G.run.floor) * dotMul);
@@ -2247,7 +2307,8 @@ async function enemyPhase(){
 
 function enemyStrike(mv){
   const b = G.battle, e = b.e;
-  const evade = b.stats.dex*0.12 + (b.buffs.evadeT>0? b.buffs.evade*100 : 0);
+  /* v5.16 유령 걸음(실험실) · 암살자 그림자 보법 — 회피 합산 후 상한 75% */
+  const evade = clamp(b.stats.dex*0.12 + (b.buffs.evadeT>0? b.buffs.evade*100 : 0) + (b.evadeAdd||0)*100, 0, 75);
   const hitChance = clamp(97 - evade, 25, 100);
   if(Math.random()*100 > hitChance){
     fxNum('회피!', 'miss', 'me', 0, 10); blog(`${mv.nm} — 회피했다.`, 'sys');
@@ -2313,6 +2374,17 @@ function enemyStrike(mv){
       const cd = Math.max(1, Math.round(atkStat * 0.8 * 100/(100 + Math.max(0, cdef))));
       e.hp = Math.max(0, e.hp - cd);
       fxNum('반격 '+cd, 'crit', 'foe', 0, 12); blog(`반격의 룬 — 반격! ${cd} 피해`, 'crit');
+      updateBattleHud();
+      if(e.hp<=0){ onEnemyDead(); return true; }
+    }
+    // v5.16 복수의 이빨(실험실 부품) — 피격 시 확률로 반격 (파갑의 인장 defIgnore 반영)
+    if(b.labCounter>0 && e.hp>0 && !b.over && Math.random()*100 < b.labCounter){
+      const stp = b.stats; const atkStat = Math.max(stp.str, stp.dex, stp.int, stp.fai);
+      let cdef = e.def * (e.status.defDownT>0? (1 - e.status.defDown) : 1);
+      if(b.defIgnore>0) cdef *= (1 - b.defIgnore);
+      const cd = Math.max(1, Math.round(atkStat * 0.8 * 100/(100 + Math.max(0, cdef))));
+      e.hp = Math.max(0, e.hp - cd);
+      fxNum('반격 '+cd, 'crit', 'foe', 0, 12); blog(`복수의 이빨 — 반격! ${cd} 피해`, 'crit');
       updateBattleHud();
       if(e.hp<=0){ onEnemyDead(); return true; }
     }
@@ -2393,13 +2465,15 @@ function computeDrop(e, b){
   if(b && b.tags && b.tags.includes('tomb')) chance += 0.2;
   if(b && b.dropBonus) chance += b.dropBonus;
   if(!guaranteed && Math.random() > chance) return null;
+  /* v5.16 운명의 주사위(실험실) — 전설·고유 드롭 행운 +20%~ (고유 확률과 전설 가중치에 곱연산) */
+  const luckMul = 1 + ((b && b.stats && b.stats.lab && b.stats.lab.luckPct) || 0);
   let rarity;
-  const uq = uniqueDropChance(e, F);
+  const uq = uniqueDropChance(e, F) * luckMul;
   if(uq>0 && Math.random() < uq) rarity = 4;         // 고유(★★★★★) — 전설 위 최상위
   else if(e.kind==='calamity') rarity = 3;
   else if(e.kind==='boss') rarity = F>=20? 3 : 2;
-  else if(e.kind==='elite') rarity = rollRarity(F, 1);
-  else rarity = rollRarity(F, ((gearRoom || (b && b.tags && (b.tags.includes('tomb') || b.tags.includes('trace'))))? 1 : 0) + (gearRoom? 1 : 0));
+  else if(e.kind==='elite') rarity = rollRarity(F, 1, luckMul);
+  else rarity = rollRarity(F, ((gearRoom || (b && b.tags && (b.tags.includes('tomb') || b.tags.includes('trace'))))? 1 : 0) + (gearRoom? 1 : 0), luckMul);
   return genItem(F, {rarity});
 }
 
@@ -2412,7 +2486,9 @@ function victory(){
   /* 보호막 유지 — 전투가 끝나도 남은 보호막을 다음 전투로 이어 간다 */
   r.savedShield = b.keepShield ? Math.max(0, Math.round(b.shield||0)) : 0;
   r.kills++; P.stats.kills++; P.stats.best = Math.max(P.stats.best||0, r.floor);
-  const xp = e.xp||0;
+  /* v5.16 현자의 기억(실험실) — 경험치 획득 증가 */
+  const xpMul = 1 + ((b.stats && b.stats.lab && b.stats.lab.xpPct) || 0);
+  const xp = Math.round((e.xp||0) * xpMul);
   const soulMul = (1 + (b.stats.lab.soulPct||0)) * (1 + (b.soulPct||0));
   const sGain = Math.round((e.souls||0) * soulMul);
   r.xp += xp; r.souls += sGain; P.souls += sGain;
@@ -2465,7 +2541,7 @@ function victory(){
 /* ═══════════ Batch 3 — 계약·룬 획득 / 뽑기 / 장착 / 확정 강화 ═══════════ */
 const CR_TIER_W = {C:40, B:30, A:20, S:8, U:2};
 const CR_DRAW_COST = 100;
-const CR_UPGRADE_COST = 120;
+const CR_UPGRADE_COST = 120;   // v5.16 — 확정 강화는 단계별 비용 DATA.labUpgradeCost(curLv) (1→2 ◆120 · 2→3 ◆160 · 3→4 ◆240 · 4→5 ◆360)
 function contractStore(kind){ return kind==='contract'? P.contracts : P.runes; }
 function saveCrStore(kind){ if(kind==='contract') saveContracts(); else saveRunes(); }
 function crDef(kind, id){ return kind==='contract'? DATA.CONTRACT_MAP[id] : DATA.RUNE_MAP[id]; }
@@ -2569,21 +2645,24 @@ function doCrDraw(kind){
   saveSouls(); SFX.levelup(); toast(crResText(kind, res));
   render();
 }
-/* 실험실 확정 강화 (◆120) — 부품/계약/룬을 운 없이 Lv+1 */
+/* 실험실 확정 강화 — 부품/계약/룬을 운 없이 Lv+1 (v5.16: 최대 Lv.5 · 단계별 비용 ◆120/160/240/360) */
 function doLabUpgrade(kind, id){
-  if(P.souls < CR_UPGRADE_COST){ toast('영혼석이 부족하다'); return; }
   if(kind==='part'){
     const cur = P.lab.owned[id]||0; const def = DATA.LAB.find(l=>l.id===id); if(!def) return;
     if(!cur){ toast('아직 없는 부품이다'); return; }
-    if(cur >= DATA.LAB_MAX_LV){ toast('이미 최대 강화다'); return; }
-    P.souls -= CR_UPGRADE_COST; P.lab.owned[id] = cur+1; saveSouls(); saveLab(); SFX.levelup();
-    toast(`${def.nm} Lv.${cur+1} 확정 강화!`); render(); return;
+    if(cur >= DATA.LAB_MAX_LV){ toast(`이미 최대 강화(Lv.${DATA.LAB_MAX_LV})다`); return; }
+    const cost = DATA.labUpgradeCost(cur);
+    if(P.souls < cost){ toast(`영혼석이 부족하다 (◆${cost} 필요)`); return; }
+    P.souls -= cost; P.lab.owned[id] = cur+1; saveSouls(); saveLab(); SFX.levelup();
+    toast(`${def.nm} Lv.${cur+1} 확정 강화! (◆${cost})`); render(); return;
   }
   const store = contractStore(kind); const cur = store.owned[id]||0; const def = crDef(kind, id); if(!def) return;
   if(!cur){ toast(`아직 없는 ${crName(kind)}다`); return; }
   if(cur >= DATA.CR_MAX){ toast(`이미 최대 강화(Lv.${DATA.CR_MAX})다`); return; }
-  P.souls -= CR_UPGRADE_COST; store.owned[id] = cur+1; saveSouls(); saveCrStore(kind); SFX.levelup();
-  toast(`${def.nm} Lv.${cur+1} 확정 강화!`); render();
+  const cost = DATA.labUpgradeCost(cur);
+  if(P.souls < cost){ toast(`영혼석이 부족하다 (◆${cost} 필요)`); return; }
+  P.souls -= cost; store.owned[id] = cur+1; saveSouls(); saveCrStore(kind); SFX.levelup();
+  toast(`${def.nm} Lv.${cur+1} 확정 강화! (◆${cost})`); render();
 }
 
 /* ─────────── 자동 전투/등반 ─────────── */
@@ -3308,6 +3387,7 @@ function htmlJob(){
         <b style="color:${sel.col};font-size:14px">${sel.nm} <span style="font-size:10.5px;color:#9c92aa">${sel.tag}</span></b>
         <div class="row jobSkills">${selSkills}</div>
         <div class="row" style="color:#b8b0c6;font-size:10.5px;gap:8px"><span>HP ${sel.hp}</span><span>방어 ${sel.def}</span><span>근 ${sel.st.str}</span><span>기 ${sel.st.dex}</span><span>지 ${sel.st.int}</span><span>신 ${sel.st.fai}</span></div>
+        ${sel.trait? `<div class="row jobTrait"><span class="jtK" style="border-color:${sel.col};color:${sel.col}">◆ ${sel.trait.nm}</span><span class="jtD">${sel.trait.desc}</span></div>`:''}
       </div>
       <div class="startCrRow">${startCrChipHtml('contract')}${startCrChipHtml('rune')}</div>
       ${unlocked
@@ -3340,18 +3420,42 @@ function labCrRowsHtml(kind){
     </div>`;
   }).join('');
 }
-function labUpgradeRowsHtml(){
+function labUpgradeCards(){
   const cards = [];
   for(const p of DATA.LAB){ const lv=P.lab.owned[p.id]||0; if(lv>0 && lv<DATA.LAB_MAX_LV) cards.push({kind:'part', id:p.id, nm:p.nm, lv, max:DATA.LAB_MAX_LV, sub:p.desc+` (${p.val(lv)} → ${p.val(lv+1)})`, col:'#f0c250'}); }
-  for(const c of DATA.CONTRACTS){ const lv=P.contracts.owned[c.id]||0; if(lv>0 && lv<DATA.CR_MAX) cards.push({kind:'contract', id:c.id, nm:c.nm, lv, max:DATA.CR_MAX, sub:(c.lines(lv)[0]||'')+' → '+(c.lines(lv+1)[0]||''), col:DATA.TIERS[c.tier].col}); }
-  for(const rn of DATA.RUNES){ const lv=P.runes.owned[rn.id]||0; if(lv>0 && lv<DATA.CR_MAX) cards.push({kind:'rune', id:rn.id, nm:rn.nm, lv, max:DATA.CR_MAX, sub:(rn.lines(lv)[0]||'')+' → '+(rn.lines(lv+1)[0]||''), col:DATA.TIERS[rn.tier].col}); }
-  if(!cards.length) return `<p class="dnote" style="text-align:center;padding:10px 0">확정 강화할 부품·계약·룬이 없다 — 먼저 뽑기로 해금하시오.</p>`;
-  return cards.map(c=>`<button class="labUpBtn" data-act="labUpgrade" data-kind="${c.kind}" data-id="${c.id}" ${P.souls<CR_UPGRADE_COST?'disabled':''} aria-label="${c.nm} Lv.${c.lv}→${c.lv+1} 확정 강화 ◆${CR_UPGRADE_COST}">
-    <span class="lu-ico" style="border-color:${c.col};color:${c.col}">Lv.${c.lv}<i>→${c.lv+1}</i></span>
-    <span class="lu-tx"><b style="color:${c.col}">${c.nm}</b><small>${c.sub}</small></span>
-    <span class="lu-cost">◆ ${CR_UPGRADE_COST}</span>
-  </button>`).join('');
+  for(const c of DATA.CONTRACTS){ const lv=P.contracts.owned[c.id]||0; if(lv>0 && lv<DATA.CR_MAX) cards.push({kind:'contract', id:c.id, nm:c.nm, lv, max:DATA.CR_MAX, sub:'→ '+upNextSub(c, lv), col:DATA.TIERS[c.tier].col}); }
+  for(const rn of DATA.RUNES){ const lv=P.runes.owned[rn.id]||0; if(lv>0 && lv<DATA.CR_MAX) cards.push({kind:'rune', id:rn.id, nm:rn.nm, lv, max:DATA.CR_MAX, sub:'→ '+upNextSub(rn, lv), col:DATA.TIERS[rn.tier].col}); }
+  return cards;
 }
+function upNextSub(def, lv){
+  const cur = def.lines(lv), nx = def.lines(lv+1);
+  const ch = nx.filter((x,i)=> x !== cur[i]);
+  return ch.length? ch.join(' · ') : (nx[0]||'');
+}
+function labUpFilterHtml(){
+  const f = G.labUpFilter || 'all';
+  const all = labUpgradeCards();
+  const cnt = k => k==='all'? all.length : all.filter(c=>c.kind===k).length;
+  const T = [['all','전체'],['part','부품'],['contract','계약'],['rune','룬']];
+  return `<div class="upChips">${T.map(([k,nm])=>`<button class="upChip ${f===k?'on':''}" data-act="labUpFilter" data-t="${k}" aria-pressed="${f===k}">${nm} <small>${cnt(k)}</small></button>`).join('')}</div>`;
+}
+function labUpgradeRowsHtml(){
+  const f = G.labUpFilter || 'all';
+  const all = labUpgradeCards();
+  const kindNm = {part:'부품', contract:'계약', rune:'룬'};
+  if(!all.length) return `<p class="dnote" style="text-align:center;padding:10px 0">확정 강화할 부품·계약·룬이 없다 — 아직 보유하지 않았거나 모두 최대 강화(Lv.${DATA.LAB_MAX_LV}) 상태다. 먼저 뽑기로 해금하시오.</p>`;
+  const cards = f==='all'? all : all.filter(c=>c.kind===f);
+  if(!cards.length) return `<p class="dnote" style="text-align:center;padding:10px 0">${kindNm[f]||''} 중 확정 강화할 항목이 없다 — 모두 최대 강화(Lv.${f==='part'? DATA.LAB_MAX_LV : DATA.CR_MAX}) 상태다.</p>`;
+  return cards.map(c=>{ const cost = DATA.labUpgradeCost(c.lv); return `<button class="labUpBtn" data-act="labUpgrade" data-kind="${c.kind}" data-id="${c.id}" ${P.souls<cost?'disabled':''} aria-label="${c.nm} Lv.${c.lv}→${c.lv+1} 확정 강화 ◆${cost}">
+    <span class="lu-ico" style="border-color:${c.col};color:${c.col}">Lv.${c.lv}<i>→${c.lv+1}</i></span>
+    <span class="lu-tx"><b style="color:${c.col}">${c.nm} <em class="lu-kind">${kindNm[c.kind]||''}</em></b><small>${c.sub}</small></span>
+    <span class="lu-cost">◆ ${cost}</span>
+  </button>`; }).join('');
+}
+/* v5.16 실험실 부품 20종 아이콘 매핑 (기존 속성 원화 el_*.webp 재사용) */
+const LAB_ICO = {heart:'poison', skin:'physical', reflect:'pierce', wall:'pierce', greed:'holy', limit:'holy', first:'holy', fang:'physical',
+  noAgony:'holy', critEye:'pierce', pierceSeal:'pierce', hasteCore:'magic', luckyDice:'holy', aegisCore:'holy', sageRune:'magic', ghostStep:'magic',
+  unyielding:'physical', immuneCore:'holy', counterFang:'physical', venomMaster:'poison'};
 function htmlLab(){
   const tab = G.labTab || 'part';
   let body = '';
@@ -3359,18 +3463,18 @@ function htmlLab(){
     const eq = P.lab.equipped;
     const rows = DATA.LAB.map(p=>{
       const lv = P.lab.owned[p.id]||0; const on = eq.includes(p.id);
-      return `<button class="labItem ${on?'on':''}" data-act="labToggle" data-id="${p.id}" ${lv? '' : 'disabled'}>
-        <div class="li-ico">${ART.elIcon(p.id==='heart'?'poison':p.id==='fang'?'physical':p.id==='limit'?'holy':p.id==='wall'?'pierce':p.id==='skin'?'physical':p.id==='reflect'?'pierce':p.id==='greed'?'holy':'physical')}</div>
+      return `<button class="labItem ${on?'on':''}" data-act="labToggle" data-id="${p.id}" ${lv? '' : 'disabled'} aria-pressed="${on}">
+        <div class="li-ico">${ART.elIcon(LAB_ICO[p.id]||'physical')}</div>
         <div class="li-tx">
           <b>${p.nm} ${lv? `<span class="li-lv">Lv.${lv}/${DATA.LAB_MAX_LV}</span>` : ''}</b>
           <span>${p.desc}${lv? ' → 현재 '+p.val(lv) : ''} ${on? ' · 장착 중':''}</span>
         </div>
-        ${lv? `<span class="tag ${on?'c':''}">${on?'장착':'장착'}</span>` : `<span class="tag">미보유</span>`}
+        ${lv? `<span class="tag ${on?'c':''}">${on?'장착 중':'장착'}</span>` : `<span class="tag">미보유</span>`}
       </button>`;
     }).join('');
     body = `<div class="labHead">
-        <b>실험실 부품 — ${eq.length}/${DATA.LAB_SLOTS} 장착 중</b>
-        <p>영혼석으로 부품을 뽑아 모든 등반에 적용한다. 중복 부품은 강화(최대 Lv.${DATA.LAB_MAX_LV}).</p>
+        <b>실험실 부품 ${DATA.LAB.length}종 — ${eq.length}/${DATA.LAB_SLOTS}칸 장착 중</b>
+        <p>영혼석으로 부품을 뽑아 모든 등반에 적용한다. 최대 ${DATA.LAB_SLOTS}칸 장착 · 중복 부품은 강화(최대 Lv.${DATA.LAB_MAX_LV}).</p>
         <button class="btn gold block" data-act="labDraw" style="margin-top:9px" ${P.souls < DATA.LAB_DRAW_COST? 'disabled':''}>부품 뽑기 — ◆ ${DATA.LAB_DRAW_COST}</button>
       </div>
       <div class="labList">${rows}</div>
@@ -3388,9 +3492,10 @@ function htmlLab(){
       <div class="labList">${labCrRowsHtml(tab)}</div>`;
   } else {
     body = `<div class="labHead">
-        <b>확정 강화 — ◆ ${CR_UPGRADE_COST}</b>
-        <p>운 없이 원하는 부품·계약·룬 하나를 골라 Lv +1. (최대 Lv.${DATA.LAB_MAX_LV})</p>
+        <b>확정 강화 — 단계별 ◆ ${DATA.labUpgradeCost(1)} → ${DATA.labUpgradeCost(2)} → ${DATA.labUpgradeCost(3)} → ${DATA.labUpgradeCost(4)}</b>
+        <p>운 없이 원하는 부품·계약·룬 하나를 골라 Lv +1. (최대 Lv.${DATA.LAB_MAX_LV} · 현재 단계보다 높을수록 비용이 오른다)</p>
       </div>
+      ${labUpFilterHtml()}
       <div class="labList">${labUpgradeRowsHtml()}</div>`;
   }
   return `<div class="screenIn labScreen" style="padding-top:6px">
@@ -3443,7 +3548,7 @@ function htmlCodex(){
 function htmlRegions(){
   const jobs = DATA.JOBS.map(j=>{
     const u = isJobUnlocked(j.id); const sel = G.selJob === j.id;
-    return `<button class="rjChip ${sel?'on':''} ${u?'':'locked'}" data-act="selRegJob" data-id="${j.id}" ${u? '' : 'disabled'} aria-pressed="${sel}" style="border-color:${sel? j.col : '#6c6478'};${sel? 'color:'+j.col+';':''}">${j.nm}${u? '' : ' ◆'+j.cost}</button>`;
+    return `<button class="rjChip ${sel?'on':''} ${u?'':'locked'}" data-act="selRegJob" data-id="${j.id}" ${u? '' : 'disabled'} aria-pressed="${sel}" style="border-color:${sel? j.col : '#6c6478'};${sel? 'color:'+j.col+';':''}">${j.nm}${u? '' : `<small>◆ ${j.cost}</small>`}</button>`;
   }).join('');
   const cards = DATA.REGIONS.map((r,idx)=>{
     const un = regionUnlocked(r.id);
@@ -3756,7 +3861,7 @@ function crDetailHtml(kind, id){
     <p class="dnote">${def.desc}</p>
     <div class="detailSec"><h4>효과 (Lv.${showLv})</h4><ul class="fxList">${lines.map(x=>`<li>${kwChip(x)}</li>`).join('')}</ul></div>
     ${nextLv? `<div class="detailSec"><h4>다음 강화 — Lv.${lv+1}</h4><ul class="fxList">${nextLv.map((x,i)=>`<li>${lines[i]? lines[i]+' → ' : ''}<b>${x}</b></li>`).join('')}</ul></div>` : (lv >= DATA.CR_MAX? `<div class="detailSec"><p class="dnote">최대 강화(Lv.${DATA.CR_MAX})다.</p></div>` : '')}
-    <p class="dnote">${kn}은 계정에 한 번 해금하면 모든 등반에서 쓸 수 있고, 등반에는 1개만 장착한다. 보스·정예·보물·도박 방 드롭과 실험실 ${kn} 뽑기(◆${CR_DRAW_COST}), 확정 강화(◆${CR_UPGRADE_COST})로 강화한다.</p>
+    <p class="dnote">${kn}은 계정에 한 번 해금하면 모든 등반에서 쓸 수 있고, 등반에는 1개만 장착한다. 보스·정예·보물·도박 방 드롭과 실험실 ${kn} 뽑기(◆${CR_DRAW_COST}), 확정 강화(단계별 ◆120→160→240→360)로 강화한다.</p>
     ${canEq? `<button class="btn ${equipped?'ghost':'gold'} block" data-act="crEquip" data-kind="${kind}" data-id="${id}">${equipped? kn+' 해제' : kn+' 장착'}</button>` : ''}
     <button class="btn ghost block" data-act="closeSheet">닫기</button>
   </div>`;
@@ -4880,10 +4985,15 @@ function htmlHelpSheet(){
   <div class="helpSec"><h4>지역 · 계약 · 룬 · 주사위 도박 · 도감 (Batch 3)</h4><ul>
     <li><b>6개 지역</b> — 1.폐허의 지하묘지(1~20층) → 2.피의 성당(21~40층) → 3.부패한 늪지(41~60층) → 4.얼어붙은 왕좌(61~80층) → 5.심연의 탑 정상(81~100층) → 6.무한의 나락(101층+). 지역의 마지막 보스(20·40·60·80·100층)를 쓰러뜨리면 다음 지역이 해금된다.</li>
     <li><b>지역 이동 · 재파밍</b> — 타이틀의 [지역 이동]에서 해금한 지역을 골라 그 시작 층부터 새 등반을 시작해 장비·계약·룬·영혼석을 다시 모은다(직업 선택 가능 · 해당 지역 레벨과 희귀 장비 5종 지급).</li>
-    <li><b>계약(부적) 1칸 · 룬 1칸</b> — 장비 5칸(무기·투구·방어구·장갑·장신구) 외에 계약과 룬을 하나씩 장착한다. 계약은 방어·흡혈·선제·영혼석 등, 룬은 스킬 쿨타임·위력·연쇄·화염 등 전투 스타일을 바꾼다. 방 화면의 계약/룬 배지를 탭해 교체·상세 확인. 보스·정예·보물·도박 방 드롭과 실험실 뽑기(◆100)·확정 강화(◆120)로 해금·강화(Lv.1~3, 계정 공용).</li>
+    <li><b>계약(부적) 1칸 · 룬 1칸</b> — 장비 5칸(무기·투구·방어구·장갑·장신구) 외에 계약과 룬을 하나씩 장착한다. 계약은 방어·흡혈·선제·영혼석 등, 룬은 스킬 쿨타임·위력·연쇄·화염 등 전투 스타일을 바꾼다. 방 화면의 계약/룬 배지를 탭해 교체·상세 확인. 보스·정예·보물·도박 방 드롭과 실험실 뽑기(◆100)·확정 강화(단계별 ◆120→160→240→360)로 해금·강화(Lv.1~5, 계정 공용).</li>
     <li><b>기묘한 이벤트 방</b> — 방 후보에 14% 안팎으로 등장. 보물 상자·피의 제단·낡은 비석·독침 회랑·떠돌이 상인에 <b>마른 우물·피의 고해성사실·금 간 거울·속삭이는 묘비·이름 없는 제물·썩은 왕관</b> 6종이 더해졌다. 주사위 1~6: <b>5~6 대박 · 3~4 소소 · 1~2 함정</b>.</li>
-    <li><b>도감</b> — 타이틀/메뉴에서 열어 마물·보스(20) · 장비(고유 24 포함 44) · 스킬(47) · 계약·룬(38) · 지역(6) · <b>전설의 무구(155)</b>의 발견률 %를 본다. 미발견은 검은 실루엣.</li>
+    <li><b>도감</b> — 타이틀/메뉴에서 열어 마물·보스(20) · 장비(고유 24 포함 44) · 스킬(${Object.keys(DATA.SKILLS).length}) · 계약·룬(38) · 지역(6) · <b>전설의 무구(155)</b>의 발견률 %를 본다. 미발견은 검은 실루엣.</li>
     <li><b>영혼석</b> — 일반 잡몹·분해·보물에서 얻는 양이 30% 안팎 줄었고 보스 보상은 그대로다. 실험실은 부품 뽑기·계약 뽑기·룬 뽑기·확정 강화 4개 탭.</li>
+  </ul></div>
+  <div class="helpSec"><h4>직업 10종 · 실험실 부품 20종 · 5칸 (v5.16)</h4><ul>
+    <li><b>직업 10종</b> — 전사 · 마법사 · 성직자 · 사냥꾼 · 드라군 · 성녀에 신규 <b>암살자</b>(◆250 · 침묵의 처형자) · <b>네크로맨서</b>(◆300 · 망자의 주인) · <b>뱀파이어</b>(◆350 · 피의 군주) · <b>발키리</b>(◆400 · 천상의 방패)가 합류했다. 직업마다 고유 특성(암살자 치명타·회피, 네크로맨서 단말마 무시, 뱀파이어 흡혈, 발키리 시작 방벽 +2)과 전용 스킬 5개를 가진다.</li>
+    <li><b>실험실 부품 20종 · 5칸</b> — 기존 8종에 단말마 봉인 · 매의 눈 · 파갑의 인장 · 가속의 핵 · 운명의 주사위 · 수호의 핵 · 현자의 기억 · 유령 걸음 · 불굴의 심장 · 정화의 성배 · 복수의 이빨 · 맹독의 샘 12종이 추가되어 총 20종을 <b>5칸</b>에 장착한다. 받는 피해 감소는 75% · 적 방어 무시는 90% · 회피는 75%로 상한이 걸린다.</li>
+    <li><b>확정 강화 Lv.5</b> — 부품·계약·룬 모두 Lv.5까지 확정 강화하며, 단계별 비용은 Lv.1→2 ◆120 · 2→3 ◆160 · 3→4 ◆240 · 4→5 ◆360이다. 확정 강화 탭 상단의 <b>전체 · 부품 · 계약 · 룬</b> 필터 칩으로 찾고, 열린 효과형 부품(한계돌파·선제·단말마 봉인·정화의 성배·가속의 핵)도 Lv.2+ / Lv.4+ 보너스로 Lv.5까지 강화할 맛이 난다.</li>
   </ul></div>
   <div class="helpSec"><h4>키워드 사전 — 글자를 톡 누르면 설명 팝업</h4>
     <div class="kwDict">${Object.keys(DATA.KEYWORDS).map(k=>kwChip(k, k, 'kwDictChip')).join('')}</div>
@@ -4925,7 +5035,7 @@ function startCrSheetHtml(kind){
       </div>
       ${rows}
     </div>
-    ${owned.length? '' : `<p class="dnote" style="text-align:center;padding:10px 0">아직 가진 ${kn}이 없다 — 보스·정예·보물·도박 방 드롭, 실험실 ${kn} 뽑기(◆${CR_DRAW_COST})·확정 강화(◆${CR_UPGRADE_COST})로 해금한다.</p>`}
+    ${owned.length? '' : `<p class="dnote" style="text-align:center;padding:10px 0">아직 가진 ${kn}이 없다 — 보스·정예·보물·도박 방 드롭, 실험실 ${kn} 뽑기(◆${CR_DRAW_COST})·확정 강화(단계별 ◆120→160→240→360)로 해금한다.</p>`}
     <button class="btn ghost block" data-act="closeSheet" style="margin-top:8px">닫기</button>`;
 }
 function sheetHtml(kind){
@@ -5380,6 +5490,7 @@ const ACT = {
   },
   /* ── Batch 3: 실험실 탭 · 계약/룬 ── */
   labTab(d){ G.labTab = d.t || 'part'; SFX.click(); render(); },
+  labUpFilter(d){ G.labUpFilter = d.t || 'all'; SFX.click(); render(); },
   crDraw(d){ doCrDraw(d.kind); },
   crEquip(d){
     const kind = d.kind, id = d.id;

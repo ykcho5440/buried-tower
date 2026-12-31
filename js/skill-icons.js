@@ -1,9 +1,10 @@
 'use strict';
-/* ═══════════ 죽은 자들의 탑 — 스킬 아이콘 (47종, AI 페인팅 스프라이트 시트) ═══════════
+/* ═══════════ 죽은 자들의 탑 — 스킬 아이콘 (59종 = 기존 47 + v5.16 신규 12 매핑, AI 페인팅 스프라이트 시트 4×3 재사용) ═══════════
    img/skills_a~d.webp : 4×3 그리드(160px 셀). 스킬 id마다 속성·형태에 맞는 고유 일러스트를 매핑한다.
    id는 고정(결정적)이라 중복 호출해도 같은 그림이 나온다. */
 (function(){
-  const SKILL_ICON_IDS = ['smash','combo','bash','vampcut','frenzy','fireball','bolt','frost','arcane','drain','smite','healLight','blessWall','judgment','purify','venom','vitals','bleedcut','shadow','volley','lance','scales','ironwall','dragonwrath','bloodarmor','sanctuary','holyHeal','radiance','grace','gracespear','crush','harvest','plague','ruin','renewal','slaughter','holyburst','shadowstrike','ward','bloodfang','arcaneNova','frostNova','reflectPlate','execution','huntmark','venombite','stonegaze'];
+  const SKILL_ICON_IDS = ['smash','combo','bash','vampcut','frenzy','fireball','bolt','frost','arcane','drain','smite','healLight','blessWall','judgment','purify','venom','vitals','bleedcut','shadow','volley','lance','scales','ironwall','dragonwrath','bloodarmor','sanctuary','holyHeal','radiance','grace','gracespear','crush','harvest','plague','ruin','renewal','slaughter','holyburst','shadowstrike','ward','bloodfang','arcaneNova','frostNova','reflectPlate','execution','huntmark','venombite','stonegaze',
+    'silentstrike','thousandcuts','assassinate','soulharvest','boneward','cursewail','bloodlance','crimsonfeast','crimsonmoon','valkshield','heavenspear','ragnarok'];
   /* id → [시트 인덱스, 열(0~3), 행(0~2)] */
   const SK_POS = {
     smash:[0,0,0],
@@ -53,6 +54,19 @@
     huntmark:[3,0,2],
     venombite:[3,1,2],
     stonegaze:[3,2,2],
+    /* v5.16 신규 직업 4종 전용 12종 — 기존 스프라이트 시트 재사용 (남아 있던 48번째 셀 + 주제에 맞는 셀 공유) */
+    silentstrike:[3,3,2],
+    thousandcuts:[2,3,2],
+    assassinate:[3,3,1],
+    soulharvest:[2,3,1],
+    boneward:[3,2,0],
+    cursewail:[3,2,2],
+    bloodlance:[1,0,2],
+    crimsonfeast:[3,3,0],
+    crimsonmoon:[0,3,0],
+    valkshield:[1,0,0],
+    heavenspear:[2,1,1],
+    ragnarok:[3,0,0],
   };
   const SK_SHEETS = ['img/skills_a.webp','img/skills_b.webp','img/skills_c.webp','img/skills_d.webp'];
 

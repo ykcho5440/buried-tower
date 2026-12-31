@@ -1166,6 +1166,17 @@ img.art-img{display:block;width:100%;height:100%;object-fit:contain;user-select:
 .labUpBtn .lu-tx b{font-size:12.5px;}
 .labUpBtn .lu-tx small{font-size:10px;color:#c2b9cc;line-height:1.3;overflow-wrap:anywhere;}
 .labUpBtn .lu-cost{flex:0 0 auto;font-size:11.5px;font-weight:800;color:#ffe49a;white-space:nowrap;}
+.labUpBtn .lu-kind{font-style:normal;font-size:9.5px;font-weight:700;color:#9c92aa;border:1.5px solid #4a4458;border-radius:5px;padding:0 4px;margin-left:3px;vertical-align:1px;}
+/* v5.16 — 확정 강화 탭 필터 칩 (전체/부품/계약/룬) */
+.upChips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-bottom:7px;}
+.upChip{min-height:40px;border:2px solid #6c6478;border-radius:10px;background:linear-gradient(180deg,#221d2c,#141119);color:#c9c0d6;font-size:11.5px;font-weight:700;text-align:center;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.45);transition:transform .08s,filter .12s;}
+.upChip small{font-size:10px;font-weight:600;opacity:.85;}
+.upChip.on{border-color:var(--gold);color:#ffe9a8;background:linear-gradient(180deg,#5c4610,#33280a);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(240,194,80,.35),0 2px 0 rgba(0,0,0,.5);}
+.upChip:active{transform:scale(.96);filter:brightness(1.2);}
+/* v5.16 — 직업 특성 한 줄 (직업 선택 상세) */
+.jobDetail .jobTrait{align-items:center;gap:6px!important;margin-top:6px!important;font-size:10.5px;color:#cfc6da;}
+.jobTrait .jtK{display:inline-flex;align-items:center;border:1.5px solid;border-radius:6px;padding:1px 5px;font-size:10px;font-weight:800;white-space:nowrap;background:#17131d;}
+.jobTrait .jtD{color:#b8b0c6;line-height:1.3;}
 
 /* ── 도감 ── */
 .cxScreen{padding-top:6px;}
@@ -1209,7 +1220,8 @@ img.art-img{display:block;width:100%;height:100%;object-fit:contain;user-select:
 .rjChips{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-bottom:7px;}
 .rjChip{min-height:44px;border:2px solid #6c6478;border-radius:10px;background:linear-gradient(180deg,#221d2c,#141119);color:#c9c0d6;font-size:11px;font-weight:700;text-align:center;padding:2px 1px;line-height:1.15;white-space:nowrap;box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 0 rgba(0,0,0,.45);transition:transform .08s,filter .12s;}
 .rjChip.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px currentColor,0 0 10px rgba(255,255,255,.1);background:linear-gradient(180deg,#2a2436,#16121d);}
-.rjChip.locked{opacity:.45;font-size:9.5px;}
+.rjChip.locked{opacity:.55;font-size:10px;}
+.rjChip small{display:block;font-size:8px;font-weight:600;line-height:1.1;opacity:.9;}
 .rjChip:active{transform:scale(.95);filter:brightness(1.2);}
 .rgList{display:flex;flex-direction:column;gap:6px;}
 .rgCard{display:flex;align-items:center;gap:8px;border:2px solid #4a4458;border-radius:12px;padding:6px 7px;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 42%),linear-gradient(180deg,#241f30,#14111b);box-shadow:inset 0 1px 0 rgba(255,255,255,.09),0 2px 0 rgba(0,0,0,.45);}
@@ -1597,6 +1609,17 @@ body{background:#030304;}
 .startCrRow .xBtn .xTx b{font-size:11px;}
 .startCrRow .xBtn .xTx small{font-size:9.5px;}
 .rgCrRow{margin:0 0 6px;}
+/* v5.16 — 직업 10종(칩 2줄)에서도 390×680 지역 화면 무스크롤 압축 */
+@media (max-height: 700px){
+  .rjChips{gap:3px;margin-bottom:5px;}
+  .rjChip{min-height:36px;font-size:10.5px;}
+  .rjChip.locked{font-size:9px;}
+  .rgHint{padding:4px 7px;margin-bottom:5px;line-height:1.32;}
+  .rgList{gap:5px;}
+  .rgCard{padding:4px 6px;}
+  .rgCard .rgIco{width:40px;height:40px;flex:0 0 40px;}
+  .rgCard .rgGo{min-height:44px;}
+}
 /* 시작 전 선택 시트 — 선택된 행은 테두리·배경으로 강조, 터치 44px 이상 */
 #sheet .crRow .crPick{min-height:52px;}
 #sheet .crRow.on{box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 0 0 1px rgba(240,194,80,.28);}

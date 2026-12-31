@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="css/style.css?v=5.15">
+<link rel="stylesheet" href="css/style.css?v=5.16">
 </head>
 <body>
 <div id="app">
@@ -58,17 +58,18 @@
     <div class="op-prompt"><span class="op-glyph" aria-hidden="true">✦</span><span class="op-prompt-tx">화면을 터치하여 시작</span></div>
   </div>
 </div>
-<script src="js/data.js?v=5.15"></script>
-<script src="js/art.js?v=5.15"></script>
-<script src="js/skill-icons.js?v=5.15"></script>
-<script src="js/audio.js?v=5.15"></script>
-<script src="js/fx.js?v=5.15"></script>
-<script src="js/game.js?v=5.15"></script>
+<script src="js/data.js?v=5.16"></script>
+<script src="js/art.js?v=5.16"></script>
+<script src="js/skill-icons.js?v=5.16"></script>
+<script src="js/audio.js?v=5.16"></script>
+<script src="js/fx.js?v=5.16"></script>
+<script src="js/game.js?v=5.16"></script>
 <script>
 /* PWA — 서비스 워커 등록 (상대 경로: /buried-tower/ 서브패스 대응 · 앱 내부에서는 조용히 건너뜀)
    v5-11: updateViaCache 'none' + reg.update()(로드·포그라운드 복귀) + controllerchange 자동 리로드 → 구버전 캐시 고착 해소
    v5-14: 영웅 크기 확대(148×138)·일반 몹 176×156·보스/재앙 204×190 정면 대치 구도
-   v5-15: 사망 원인 리포트(htmlDeath — 처치한 적 초상화 · 결정타 박스 · 사망 직전 로그 4줄) — 스크립트·스타일 쿼리 버스트 갱신 */
+   v5-15: 사망 원인 리포트(htmlDeath — 처치한 적 초상화 · 결정타 박스 · 사망 직전 로그 4줄) — 스크립트·스타일 쿼리 버스트 갱신
+   v5-16: 직업 4종 추가(암살자·네크로맨서·뱀파이어·발키리 → 10직업) · 실험실 부품 20종 · 5칸 · 확정 강화 Lv.5(단계별 비용·필터 칩) */
 if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')){
   var hadController = !!navigator.serviceWorker.controller;
   var swReloaded = false;

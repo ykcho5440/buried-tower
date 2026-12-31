@@ -872,6 +872,19 @@ const BT_SKFX = {
   huntmark:     ['bow-shoot','mark',{c:'#ffd166'}],
   venombite:    ['drain-pull','drain',{c:'#9bf05a', slash:1, fang:1}],
   stonegaze:    ['cast-up','petrify',{c:'#b9a0ff'}],
+  /* v5.16 신규 직업 4종 전용 12종 */
+  silentstrike: ['lunge-slash','shadowstrike',{c:'#b07df0'}],
+  thousandcuts: ['lunge-slash','arc4',{c:'#c9a0ff', slash:1}],
+  assassinate:  ['lunge-slash','guillotine',{c:'#b07df0', big:1, flash:1, stop:1}],
+  soulharvest:  ['drain-pull','drain',{c:'#7fd85a', soul:1}],
+  boneward:     ['buff-aura','dome',{c:'#cfe4cf'}],
+  cursewail:    ['cast-up','petrify',{c:'#9be86a'}],
+  bloodlance:   ['thrust-pierce','lance',{c:'#e04848'}],
+  crimsonfeast: ['drain-pull','drain',{c:'#ff2e55', slash:1, big:1}],
+  crimsonmoon:  ['lunge-slash','cross',{c:'#e04848', big:1, flash:1, stop:1}],
+  valkshield:   ['buff-aura','dome',{c:'#ffd98a', big:1}],
+  heavenspear:  ['thrust-pierce','lance',{c:'#ffe08a', holy:1}],
+  ragnarok:     ['cast-up','holyburst',{c:'#ffe680', big:1, flash:1, stop:1}],
 };
 const BT_MOTION_MS = { 'lunge-slash':440, 'thrust-pierce':460, 'shield-ram':460, 'cast-up':520, 'bow-shoot':380, 'buff-aura':560, 'drain-pull':480 };
 

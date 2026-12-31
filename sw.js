@@ -1,8 +1,9 @@
 /* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응)
    v5-11: 코드(HTML·JS·CSS·manifest)는 network-first — 업데이트 즉시 반영 · 미디어(webp·mp3·png)는 cache-first
    v5-14: 영웅 크기 확대(148×138)·일반 몹 176×156·보스/재앙 204×190 정면 대치 구도
-   v5-15: 사망 원인 리포트(적 초상화·결정타 박스·직전 로그 4줄) — 캐시 이름만 갱신 */
-const CACHE = 'buried-tower-v5-15';
+   v5-15: 사망 원인 리포트(적 초상화·결정타 박스·직전 로그 4줄) — 캐시 이름만 갱신
+   v5-16: 직업 4종(암살자·네크로맨서·뱀파이어·발키리) 원화 h_*.webp 프리캐시 + 부품 20종·5칸·확정 강화 Lv.5 */
+const CACHE = 'buried-tower-v5-16';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
@@ -15,7 +16,8 @@ const ASSETS = [
   './img/foe_bat.webp', './img/foe_duke.webp', './img/foe_eldritch.webp', './img/foe_ghoul.webp',
   './img/foe_hound.webp', './img/foe_king.webp', './img/foe_king_t.webp', './img/foe_lich.webp',
   './img/foe_paladin.webp', './img/foe_skeleton.webp', './img/foe_spider.webp', './img/foe_towerlord.webp',
-  './img/foe_wraith.webp', './img/hero_dragoon.webp', './img/hero_hunter.webp', './img/hero_mage.webp',
+  './img/foe_wraith.webp', './img/h_assassin.webp', './img/h_necromancer.webp', './img/h_valkyrie.webp', './img/h_vampire.webp',
+  './img/hero_dragoon.webp', './img/hero_hunter.webp', './img/hero_mage.webp',
   './img/hero_priest.webp', './img/hero_saintess.webp', './img/hero_warrior.webp', './img/item_amulet.webp',
   './img/item_axe.webp', './img/item_chalice.webp', './img/item_crown.webp', './img/item_dagger.webp',
   './img/item_key.webp', './img/item_mace.webp', './img/item_plate.webp', './img/item_ring.webp',
@@ -26,7 +28,7 @@ const ASSETS = [
   './img/skills_c.webp', './img/skills_d.webp', './img/title_skull.webp', './img/ui_soul.webp',
 ];
 
-/* 캐시 키는 쿼리스트링(?v=5.15)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
+/* 캐시 키는 쿼리스트링(?v=5.16)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
 function canon(url){
   try{ const u = new URL(url, self.location.href); u.search = ''; u.hash = ''; return u.href; }catch(e){ return url; }
 }

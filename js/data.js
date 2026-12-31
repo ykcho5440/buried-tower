@@ -90,6 +90,23 @@ DATA.SKILLS = {
   huntmark:{nm:'사냥 표식', el:'pierce', st:'dex', pwr:110, cd:2, fx:{track:true, critAdd:.25, buffTurns:3}, tier:'C'},
   venombite:{nm:'맹독의 송곳니', el:'poison', st:'dex', pwr:120, cd:2, fx:{poison:4, lifesteal:.3}, tier:'S'},
   stonegaze:{nm:'석화의 시선', el:'magic', st:'int', pwr:100, cd:2, fx:{petrify:2}, tier:'U'},
+  /* ── v5.16 신규 직업 4종 전용 스킬 12종 ── */
+  /* 암살자 — 기량·치명타·회피·관통·처형 */
+  silentstrike:{nm:'무음 참격', el:'pierce', st:'dex', pwr:175, cd:1, fx:{track:true, critAdd:.15, buffTurns:2}, tier:'A'},
+  thousandcuts:{nm:'천겹 베기', el:'physical', st:'dex', pwr:58, cd:2, hits:5, fx:{bleed:2}, tier:'S'},
+  assassinate: {nm:'암살', el:'pierce', st:'dex', pwr:205, cd:3, fx:{execute:true, pierce:true, lifesteal:.2}, tier:'U'},
+  /* 네크로맨서 — 지능·중독·흡혈·보호막 */
+  soulharvest: {nm:'영혼 수확', el:'magic', st:'int', pwr:150, cd:2, fx:{lifesteal:.35, poison:2}, tier:'A'},
+  boneward:    {nm:'뼈 갑옷', el:'physical', st:'int', pwr:70, cd:3, fx:{barrier:1, shieldPct:.18}, tier:'A'},
+  cursewail:   {nm:'저주의 곡', el:'poison', st:'int', pwr:105, cd:2, fx:{poison:3, petrify:1}, tier:'S'},
+  /* 뱀파이어 — 극한 흡혈·출혈·높은 체력 */
+  bloodlance:  {nm:'혈창', el:'physical', st:'str', pwr:170, cd:2, fx:{lifesteal:.55, bleed:2}, tier:'A'},
+  crimsonfeast:{nm:'피의 향연', el:'physical', st:'str', pwr:110, cd:3, fx:{lifesteal:.4, healPct:.15, buffAtk:.3, buffTurns:3}, tier:'S'},
+  crimsonmoon: {nm:'핏빛 월광', el:'physical', st:'str', pwr:230, cd:3, fx:{lifesteal:.5, bleed:3}, tier:'U'},
+  /* 발키리 — 근력·신앙 하이브리드·다중 방벽·신성 강타 */
+  valkshield:  {nm:'천상의 방패', el:'holy', st:'fai', pwr:0, cd:3, fx:{barrier:2, reflect:.35, buffTurns:2}, tier:'S'},
+  heavenspear: {nm:'천상의 창', el:'holy', st:'fai', pwr:180, cd:1, fx:{pierce:true, lifesteal:.2}, tier:'A'},
+  ragnarok:    {nm:'신들의 황혼', el:'holy', st:'fai', pwr:260, cd:4, fx:{pierce:true, buffAtk:.25, buffTurns:3}, tier:'U'},
 };
 
 for(const _k in DATA.SKILLS) DATA.SKILLS[_k].id = _k;
@@ -126,21 +143,22 @@ DATA.skillPow = function(sk, lv){ return Math.round((sk.pwr||0) * (1 + 0.25*((lv
 
 /* 직업 */
 DATA.JOBS = [
+  /* v5.16 생존력 상향 — 전사·마법사·성직자·사냥꾼·성녀 HP/DEF/성장 보정 (드라군 210/11 유지) */
   {id:'warrior', nm:'전사', tag:'강철의 선봉', col:'#e04848', cost:0,
    desc:'높은 체력과 근력. 방벽으로 버티며 정면 돌파한다.',
-   hp:150, def:6, st:{str:12, dex:6, int:2, fai:3}, gr:{hp:24, def:1.0, str:2.4, dex:0.9, int:0.2, fai:0.5},
+   hp:185, def:9, st:{str:12, dex:6, int:2, fai:3}, gr:{hp:27, def:1.25, str:2.4, dex:0.9, int:0.2, fai:0.5},
    skills:['smash','combo','bash','vampcut','frenzy'], art:'h_warrior'},
   {id:'mage', nm:'마법사', tag:'재의 주술사', col:'#a892ff', cost:0,
    desc:'압도적 지능 화력, 얇은 몸. 쿨타임 짧은 폭딜형.',
-   hp:108, def:2, st:{str:4, dex:6, int:14, fai:5}, gr:{hp:14, def:0.4, str:0.4, dex:1.0, int:2.7, fai:0.6},
+   hp:145, def:5, st:{str:4, dex:6, int:14, fai:5}, gr:{hp:20, def:0.85, str:0.4, dex:1.0, int:2.7, fai:0.6},
    skills:['fireball','bolt','frost','arcane','drain'], art:'h_mage'},
   {id:'priest', nm:'성직자', tag:'빛의 사제', col:'#f0c250', cost:0,
    desc:'신앙 기반 신성 힐과 방벽으로 오래 버티는 생존형.',
-   hp:128, def:4, st:{str:6, dex:5, int:6, fai:13}, gr:{hp:19, def:0.7, str:0.8, dex:0.7, int:0.8, fai:2.5},
+   hp:165, def:7, st:{str:6, dex:5, int:6, fai:13}, gr:{hp:23, def:1.05, str:0.8, dex:0.7, int:0.8, fai:2.5},
    skills:['smite','healLight','blessWall','judgment','purify'], art:'h_priest'},
   {id:'hunter', nm:'사냥꾼', tag:'그림자 추적자', col:'#7fd85a', cost:0,
    desc:'독·출혈·관통으로 갉아먹고 회피로 흘려보낸다.',
-   hp:118, def:3, st:{str:7, dex:13, int:4, fai:4}, gr:{hp:17, def:0.6, str:1.0, dex:2.5, int:0.4, fai:0.5},
+   hp:158, def:6, st:{str:7, dex:13, int:4, fai:4}, gr:{hp:22, def:1.0, str:1.0, dex:2.5, int:0.4, fai:0.5},
    skills:['venom','vitals','bleedcut','shadow','volley'], art:'h_hunter'},
   {id:'dragoon', nm:'드라군', tag:'용혈의 수호자', col:'#58c7e0', cost:200,
    desc:'반사와 방벽, 압도적 체력. 맞을수록 강해진다.',
@@ -148,8 +166,29 @@ DATA.JOBS = [
    skills:['lance','scales','ironwall','dragonwrath','bloodarmor'], art:'h_dragoon'},
   {id:'saintess', nm:'성녀', tag:'성역의 성녀', col:'#ffd98a', cost:300,
    desc:'다중 방벽과 강력한 신성 치유로 죽지 않는다.',
-   hp:142, def:6, st:{str:6, dex:6, int:6, fai:14}, gr:{hp:22, def:1.0, str:0.7, dex:0.9, int:0.8, fai:2.6},
+   hp:176, def:8, st:{str:6, dex:6, int:6, fai:14}, gr:{hp:25, def:1.2, str:0.7, dex:0.9, int:0.8, fai:2.6},
    skills:['sanctuary','holyHeal','radiance','grace','gracespear'], art:'h_saintess'},
+  /* ── v5.16 신규 직업 4종 ── */
+  {id:'assassin', nm:'암살자', tag:'침묵의 처형자', col:'#b07df0', cost:250,
+   desc:'기량·치명타·회피·관통·처형에 특화된 극딜러. 약한 목을 한 번에 노린다.',
+   hp:162, def:6, st:{str:8, dex:15, int:4, fai:4}, gr:{hp:22, def:1.0, str:1.2, dex:2.8, int:0.4, fai:0.5},
+   trait:{k:'ambush', nm:'그림자 보법', desc:'치명타 +12% · 회피 +6%'},
+   skills:['silentstrike','vitals','thousandcuts','shadow','assassinate'], art:'h_assassin'},
+  {id:'necromancer', nm:'네크로맨서', tag:'망자의 주인', col:'#7fd85a', cost:300,
+   desc:'지능·중독·흡혈·보호막에 특화. 망자의 주인이라 적의 단말마조차 침묵한다.',
+   hp:155, def:6, st:{str:4, dex:6, int:15, fai:8}, gr:{hp:21, def:0.95, str:0.4, dex:0.8, int:2.7, fai:1.2},
+   trait:{k:'deathlord', nm:'망자의 주인', desc:'적의 단말마(자폭) 완전 무시'},
+   skills:['soulharvest','drain','plague','boneward','cursewail'], art:'h_necromancer'},
+  {id:'vampire', nm:'뱀파이어', tag:'피의 군주', col:'#e04848', cost:350,
+   desc:'극한의 흡혈과 출혈, 높은 체력. 피를 빨아들이며 버틴다.',
+   hp:195, def:8, st:{str:13, dex:8, int:7, fai:5}, gr:{hp:28, def:1.15, str:2.4, dex:1.2, int:1.0, fai:0.6},
+   trait:{k:'bloodthirst', nm:'피의 갈증', desc:'흡혈 +10%'},
+   skills:['vampcut','bloodlance','crimsonfeast','bloodfang','crimsonmoon'], art:'h_vampire'},
+  {id:'valkyrie', nm:'발키리', tag:'천상의 방패', col:'#ffd98a', cost:400,
+   desc:'근력·신앙 하이브리드. 다중 방벽으로 단말마를 막고 신성 강타로 내려친다.',
+   hp:192, def:10, st:{str:11, dex:7, int:5, fai:12}, gr:{hp:27, def:1.3, str:2.0, dex:1.0, int:0.6, fai:2.2},
+   trait:{k:'aegis', nm:'천상의 방패', desc:'전투 시작 시 방벽 +2 (단말마 카운터)'},
+   skills:['smite','valkshield','heavenspear','ward','ragnarok'], art:'h_valkyrie'},
 ];
 DATA.JOB_MAP = Object.fromEntries(DATA.JOBS.map(j=>[j.id,j]));
 
@@ -582,20 +621,46 @@ DATA.KEYWORDS = {
   '마물': {col:'#ff8a8a', desc:'마물과 싸운다.'},
 };
 
-/* 실험실 부품 */
+/* 실험실 부품 — v5.16: 8종 → 20종 · 장착 3칸 → 5칸 · 최대 강화 Lv.3 → Lv.5
+   열린 효과형(개방형) 부품도 Lv.2+ / Lv.4+에서 보너스가 붙어 Lv.5까지 확정 강화할 맛이 난다. */
+const _labPct = v => Math.round(v*100)+'%';
 DATA.LAB = [
+  /* v5.16 신규 부품 12종 */
+  {id:'noAgony', nm:'단말마 봉인', desc:'적의 단말마 폭발 무시 (Lv.1 개방 · Lv.2+ 받는 피해 −4%/Lv · Lv.4+ 주는 피해 +5%/Lv)', base:1, per:0,
+   val:lv=>'개방'+(lv>=2? ' · 받는 피해 −'+_labPct(.04*(lv-1)) : '')+(lv>=4? ' · 주는 피해 +'+_labPct(.05*(lv-3)) : '')},
+  {id:'critEye', nm:'매의 눈', desc:'치명타 +8%', base:.08, per:.04, val:lv=>'+'+Math.round((.08+.04*(lv-1))*100)+'%'},
+  {id:'pierceSeal', nm:'파갑의 인장', desc:'적 방어 무시 +15%', base:.15, per:.10, val:lv=>Math.round((.15+.10*(lv-1))*100)+'%'},
+  {id:'hasteCore', nm:'가속의 핵', desc:'모든 스킬 쿨타임 −1 (Lv.2+ 스킬 위력 +6%/Lv)', base:1, per:0,
+   val:lv=>'쿨타임 −1'+(lv>=2? ' · 위력 +'+_labPct(.06*(lv-1)) : '')},
+  {id:'luckyDice', nm:'운명의 주사위', desc:'전설·고유 드롭 행운 +20%', base:.20, per:.15, val:lv=>'+'+Math.round((.20+.15*(lv-1))*100)+'%'},
+  {id:'aegisCore', nm:'수호의 핵', desc:'전투 시작 보호막 최대 HP +10%', base:.10, per:.05, val:lv=>'+'+Math.round((.10+.05*(lv-1))*100)+'%'},
+  {id:'sageRune', nm:'현자의 기억', desc:'경험치 획득 +25%', base:.25, per:.15, val:lv=>'+'+Math.round((.25+.15*(lv-1))*100)+'%'},
+  {id:'ghostStep', nm:'유령 걸음', desc:'회피 +8%', base:.08, per:.04, val:lv=>'+'+Math.round((.08+.04*(lv-1))*100)+'%'},
+  {id:'unyielding', nm:'불굴의 심장', desc:'전투당 1회 치명상 HP 1 생존 (Lv.2 2회 · Lv.3+ 생존 후 HP 10% · Lv.4 3회 · Lv.5 HP 20%)', base:1, per:0,
+   val:lv=>(lv<=1? '1회' : (lv<=3? '2회' : '3회'))+(lv>=3? ' · 생존 후 HP '+(lv>=5? 20 : 10)+'%' : '')},
+  {id:'immuneCore', nm:'정화의 성배', desc:'중독·출혈·석화·기절·봉인 면역 (Lv.2+ 최대 HP +5%/Lv · Lv.4+ 받는 피해 −5%/Lv)', base:1, per:0,
+   val:lv=>'면역'+(lv>=2? ' · HP +'+_labPct(.05*(lv-1)) : '')+(lv>=4? ' · 받는 피해 −'+_labPct(.05*(lv-3)) : '')},
+  {id:'counterFang', nm:'복수의 이빨', desc:'피격 시 20% 확률로 반격', base:.20, per:.10, val:lv=>Math.round((.20+.10*(lv-1))*100)+'%'},
+  {id:'venomMaster', nm:'맹독의 샘', desc:'중독·출혈 지속 피해 +50%', base:.50, per:.25, val:lv=>'+'+Math.round((.50+.25*(lv-1))*100)+'%'},
+  /* 기존 부품 8종 */
   {id:'heart', nm:'쇠퇴한 심장', desc:'최대 HP +20%', base:.20, per:.10, val:lv=>Math.round((.20+.10*(lv-1))*100)+'%'},
   {id:'skin', nm:'강철 피부', desc:'받는 피해 −8%', base:.08, per:.04, val:lv=>'−'+Math.round((.08+.04*(lv-1))*100)+'%'},
   {id:'reflect', nm:'반사 갑주', desc:'반사 +15', base:15, per:8, val:lv=>(15+8*(lv-1))},
   {id:'wall', nm:'성벽의 파편', desc:'전투 시작 시 방벽 +1', base:1, per:1, val:lv=>(lv)},
   {id:'greed', nm:'탐욕의 눈', desc:'영혼석 획득 +25%', base:.25, per:.12, val:lv=>'+'+Math.round((.25+.12*(lv-1))*100)+'%'},
-  {id:'limit', nm:'한계돌파의 파편', desc:'한계돌파 — 상한 9,999 → 99,999 → 999,999 → 9,999,999 개방', base:1, per:0, val:lv=>'개방'},
-  {id:'first', nm:'선제의 인장', desc:'전투 시작 시 주력기 선제 발동', base:1, per:0, val:lv=>'발동'},
+  {id:'limit', nm:'한계돌파의 파편', desc:'한계돌파 개방 — 상한 9,999 → 99,999 → 999,999 → 9,999,999 (Lv.2+ 최대 HP · Lv.4+ 주는 피해)', base:1, per:0,
+   val:lv=>'개방'+(lv>=2? ' · HP +'+_labPct(.06*(lv-1)) : '')+(lv>=4? ' · 피해 +'+_labPct(.05*(lv-3)) : '')},
+  {id:'first', nm:'선제의 인장', desc:'전투 시작 시 주력기 선제 발동 (Lv.2+ 치명타 · Lv.4+ 시작 보호막)', base:1, per:0,
+   val:lv=>'발동'+(lv>=2? ' · 치명타 +'+_labPct(.05*(lv-1)) : '')+(lv>=4? ' · 시작 보호막 +'+_labPct(.08*(lv-3)) : '')},
   {id:'fang', nm:'흡혈귀의 송곳니', desc:'흡혈 +10%', base:.10, per:.05, val:lv=>'+'+Math.round((.10+.05*(lv-1))*100)+'%'},
+  /* ── v5.16 신규 부품 12종 ── */
 ];
 DATA.LAB_DRAW_COST = 80;
-DATA.LAB_MAX_LV = 3;
-DATA.LAB_SLOTS = 3;
+DATA.LAB_MAX_LV = 5;
+DATA.LAB_SLOTS = 5;
+/* 확정 강화 단계별 비용 — 1→2 ◆120 · 2→3 ◆160 · 3→4 ◆240 · 4→5 ◆360 */
+DATA.LAB_UPGRADE_COSTS = [120, 160, 240, 360];
+DATA.labUpgradeCost = function(curLv){ const c = DATA.LAB_UPGRADE_COSTS[Math.max(0, Math.min(DATA.LAB_UPGRADE_COSTS.length-1, (curLv||1)-1))]; return c || 120; };
 
 /* ═══════════ Batch 3 — 지역(6개 테마) · 계약 · 룬 · 주사위 도박 이벤트 ═══════════ */
 
@@ -625,8 +690,8 @@ DATA.nextRegion = function(id){
   return (i>=0 && i+1 < DATA.REGIONS.length)? DATA.REGIONS[i+1] : null;
 };
 
-/* 계약(부적) 20종 — C~U 등급, 계정 공용 해금(Lv.1~3) 후 등반에 1개 장착 */
-DATA.CR_MAX = 3;
+/* 계약(부적) 20종 — C~U 등급, 계정 공용 해금(Lv.1~5) 후 등반에 1개 장착 */
+DATA.CR_MAX = 5;
 DATA.CONTRACTS = [
   {id:'greed',   nm:'탐욕의 부적', tier:'C', desc:'황금에 굶주린 자의 부적. 영혼석이 더 많이 모인다.',
    fx:lv=>({soulPct:0.10+0.10*lv}), lines:lv=>[`영혼석 획득 +${Math.round((0.10+0.10*lv)*100)}%`]},
@@ -681,7 +746,7 @@ DATA.CONTRACTS = [
 ];
 DATA.CONTRACT_MAP = Object.fromEntries(DATA.CONTRACTS.map(c=>[c.id,c]));
 
-/* 스킬 룬 18종 — C~U 등급, 계정 공용 해금(Lv.1~3) 후 등반에 1개 장착 */
+/* 스킬 룬 18종 — C~U 등급, 계정 공용 해금(Lv.1~5) 후 등반에 1개 장착 */
 DATA.RUNES = [
   {id:'pierce', nm:'관통의 룬', tier:'C', desc:'모든 공격이 적의 방어를 일부 무시한다.',
    fx:lv=>({defIgnore:0.15+0.05*lv}), lines:lv=>[`적 방어 ${Math.round((0.15+0.05*lv)*100)}% 무시`]},
@@ -706,7 +771,7 @@ DATA.RUNES = [
    lines:lv=>[`스킬 위력 +${Math.round((0.15+0.07*lv)*100)}%`, '모든 스킬 쿨타임 −1', '적 방어 25% 무시', `흡혈 ${Math.round((0.03+0.02*lv)*100)}%`]},
   /* ── v5-4 신규 룬 8종 ── */
   {id:'aegis',   nm:'방벽의 룬', tier:'C', desc:'막아낸다는 것은 가장 오래된 주문이다.',
-   fx:lv=>({barrier: lv>=3? 2 : 1}), lines:lv=>[`전투 시작 방벽 +${lv>=3? 2 : 1}`]},
+   fx:lv=>({barrier: lv>=5? 3 : (lv>=3? 2 : 1)}), lines:lv=>[`전투 시작 방벽 +${lv>=5? 3 : (lv>=3? 2 : 1)}`]},
   {id:'ironhide', nm:'철갑의 룬', tier:'C', desc:'피부 아래로 강철이 자라난다.',
    fx:lv=>({dmgRed:0.03+0.03*lv}), lines:lv=>[`받는 피해 −${Math.round((0.03+0.03*lv)*100)}%`]},
   {id:'venomfang', nm:'독니의 룬', tier:'B', desc:'베일 때마다 이빨 자국에 독이 스민다.',
@@ -716,7 +781,7 @@ DATA.RUNES = [
   {id:'comeback', nm:'역전의 룬', tier:'A', desc:'벼랑 끝에서 손은 더 정확해진다.',
    fx:lv=>({lowHpDmgUp:0.15+0.10*lv}), lines:lv=>[`HP 50% 이하일 때 주는 피해 +${Math.round((0.15+0.10*lv)*100)}%`]},
   {id:'executioner', nm:'처형의 룬', tier:'A', desc:'상처 입은 목을 노린다.',
-   fx:lv=>({execDmgUp:[0.35, 0.475, 0.60][Math.min(2, lv-1)]}), lines:lv=>[`적 HP 35% 이하일 때 주는 피해 +${Math.round([0.35, 0.475, 0.60][Math.min(2, lv-1)]*100)}%`]},
+   fx:lv=>({execDmgUp:[0.35, 0.475, 0.60, 0.70, 0.80][Math.min(4, Math.max(0, lv-1))]}), lines:lv=>[`적 HP 35% 이하일 때 주는 피해 +${Math.round([0.35, 0.475, 0.60, 0.70, 0.80][Math.min(4, Math.max(0, lv-1))]*100)}%`]},
   {id:'retaliate', nm:'반격의 룬', tier:'S', desc:'맞은 자리는 정확히 기억한다.',
    fx:lv=>({counter:0.15+0.10*lv}), lines:lv=>[`피격 시 ${Math.round((0.15+0.10*lv)*100)}% 확률로 반격`]},
   {id:'abyssfury', nm:'심연의 폭주', tier:'U', desc:'탑 밑바닥의 무언가가 나를 대신해 팔을 휘두른다.',
@@ -784,5 +849,5 @@ DATA.DICE_EVENTS = [
 for(const _tk in DATA.TAGS){ const _t = DATA.TAGS[_tk]; if(!DATA.KEYWORDS[_t.nm]) DATA.KEYWORDS[_t.nm] = {col:_t.col, desc:_t.desc}; }
 /* Batch 3 키워드 */
 DATA.KEYWORDS['도박'] = {col:'#ff9a5a', desc:'주사위(1~6)를 굴려 대박·소소·함정 중 하나가 나온다.'};
-DATA.KEYWORDS['계약'] = {col:'#ffd166', desc:'등반에 1개 장착하는 부적. 보스·정예·보물·도박 방 드롭과 실험실 계약 뽑기로 해금·강화한다(Lv.1~3).'};
-DATA.KEYWORDS['룬'] = {col:'#b79cff', desc:'스킬·전투 스타일을 바꾸는 각인. 등반에 1개 장착한다. 보스·정예·보물·도박 방 드롭과 실험실 룬 뽑기로 해금·강화한다(Lv.1~3).'};
+DATA.KEYWORDS['계약'] = {col:'#ffd166', desc:'등반에 1개 장착하는 부적. 보스·정예·보물·도박 방 드롭과 실험실 계약 뽑기로 해금·강화한다(Lv.1~5).'};
+DATA.KEYWORDS['룬'] = {col:'#b79cff', desc:'스킬·전투 스타일을 바꾸는 각인. 등반에 1개 장착한다. 보스·정예·보물·도박 방 드롭과 실험실 룬 뽑기로 해금·강화한다(Lv.1~5).'};
