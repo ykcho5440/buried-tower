@@ -1,7 +1,8 @@
 /* 죽은 자들의 탑 — 오프라인 서비스 워커 (모두 상대 경로: /buried-tower/ 서브패스 대응)
    v5-11: 코드(HTML·JS·CSS·manifest)는 network-first — 업데이트 즉시 반영 · 미디어(webp·mp3·png)는 cache-first
-   v5-14: 영웅 크기 확대(148×138)·일반 몹 176×156·보스/재앙 204×190 정면 대치 구도 — 캐시 이름만 갱신 */
-const CACHE = 'buried-tower-v5-14';
+   v5-14: 영웅 크기 확대(148×138)·일반 몹 176×156·보스/재앙 204×190 정면 대치 구도
+   v5-15: 사망 원인 리포트(적 초상화·결정타 박스·직전 로그 4줄) — 캐시 이름만 갱신 */
+const CACHE = 'buried-tower-v5-15';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
@@ -25,7 +26,7 @@ const ASSETS = [
   './img/skills_c.webp', './img/skills_d.webp', './img/title_skull.webp', './img/ui_soul.webp',
 ];
 
-/* 캐시 키는 쿼리스트링(?v=5.14)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
+/* 캐시 키는 쿼리스트링(?v=5.15)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
 function canon(url){
   try{ const u = new URL(url, self.location.href); u.search = ''; u.hash = ''; return u.href; }catch(e){ return url; }
 }

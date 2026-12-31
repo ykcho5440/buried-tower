@@ -1829,7 +1829,7 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
             blog(`${b.dark?'???':e.nm}의 반사 — 저거너트가 흘려보냈다.`, 'sys');
           } else {
             fxNum('반사 '+rd, 'reflect', 'me', 0, 14);
-            hitPlayerRaw(rd);
+            hitPlayerRaw(rd, {reason:'적 반사'});
             blog(`${b.dark?'???':e.nm}의 반사 — ${rd} 피해`, 'sys');
             /* 거울 — 적의 반사 피해를 그대로 되돌려준다 */
             if(b.mirror && e.hp>0 && !b.over){
@@ -1918,9 +1918,23 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
   if(e.hp<=0 && !b.over) await onEnemyDead();
 }
 
-function hitPlayerRaw(dmg){
+/* v5.15 — 사망 원인 리포트: 로그 HTML 태그 제거 · 화면 표시용 이스케이프 */
+function cleanLogLine(t){
+  return String(t==null? '' : t).replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function escTxt(s){
+  return String(s==null? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function hitPlayerRaw(dmg, meta){
   const b = G.battle;
   if(!b || b.over) return true;
+  /* v5.15 — meta(문자열 또는 {reason, isCrit})로 치명타 순간의 피해 원인을 기록 — 기존 호출(dmg만)도 하위 호환 */
+  if(typeof meta === 'string') meta = {reason: meta};
+  meta = meta || {};
+  const hpBefore = Math.max(0, Math.round(b.hp));
+  const shieldBefore = Math.max(0, Math.round(b.shield||0));
+  const barrierBefore = Math.max(0, Math.round(b.barrier||0));
   /* 저거너트 — 자기 턴에 받는 자해·반사·단말마 피해를 완전히 무시 */
   if(b.juggernaut && b.ownTurn){
     fxNum('무시', 'block', 'me', 0, 8);
@@ -1952,7 +1966,15 @@ function hitPlayerRaw(dmg){
     }
     b.hp = 0; updateBattleHud();
     b.over = true; b.busy = true; b.phase = 'over';
-    defeat('전투 중 사망');
+    /* v5.15 — 치명타 순간의 메타(적 정보·원인·피해량·직전 HP·턴)를 b.lastHit에 보존 → settleDeath가 G.deathInfo로 옮긴다 */
+    const fe = b.e || {};
+    b.lastHit = {
+      foeNm: fe.nm || '알 수 없는 적', foeArt: fe.art || 'skeleton', foeTint: fe.tint || null, foeKind: fe.kind==='battle' ? 'normal' : (fe.kind || 'normal'),
+      reason: meta.reason || '전투 중 사망',
+      dmg: Math.max(0, Math.round(dmg)), hpBefore, shieldBefore, barrierBefore,
+      turn: b.turn || 1, isCrit: !!meta.isCrit
+    };
+    defeat(b.lastHit.reason);
     return true;
   }
   b.hp -= dmg;
@@ -1964,7 +1986,7 @@ function hitPlayerRaw(dmg){
   }
   updateBattleHud(); return false;
 }
-function hitPlayer(dmg){ return hitPlayerRaw(dmg); }
+function hitPlayer(dmg, meta){ return hitPlayerRaw(dmg, meta); }
 
 function defeat(cause){
   const b = G.battle;
@@ -1986,15 +2008,32 @@ function settleDeath(cause){
   for(const slot of DATA.SLOT_ORDER){
     const it = r.equip[slot]; if(it && (!best || liveScore(it) > liveScore(best))) best = it;
   }
+  /* v5.15 — 사망 원인 리포트: 마지막 타격 메타(b.lastHit) + 사망 직전 전투 로그 4줄(태그 정제) */
+  const b = G.battle;
+  const lh = (b && b.lastHit) || null;
+  const lastLogs = (b && Array.isArray(b.log)) ? b.log.slice(-4).map(l=>cleanLogLine(l && l.t)).filter(t=>t) : [];
+  const reason = (lh && lh.reason) || cause || '사망';
   const corpse = {
     nm: r.nm, job: r.job, jobNm: DATA.JOB_MAP[r.job].nm, lv: r.lv, floor: r.floor,
     item: best? JSON.parse(JSON.stringify(best)) : genItem(r.floor, {rarity: 1}),
-    cause: cause||'사망', ts: Date.now()
+    cause: reason, ts: Date.now()
   };
   P.corpses.unshift(corpse);
   if(P.corpses.length > 5) P.corpses.length = 5;
   saveCorpses();
-  G.deathInfo = {name: r.nm, jobNm: DATA.JOB_MAP[r.job].nm, lv: r.lv, floor: r.floor, souls: earned, bonus, kills: r.kills, cause, corpse};
+  G.deathInfo = {
+    name: r.nm, jobNm: DATA.JOB_MAP[r.job].nm, lv: r.lv, floor: r.floor, souls: earned, bonus, kills: r.kills, cause: reason, corpse,
+    foeNm: lh ? (lh.foeNm || '') : '', foeArt: lh ? (lh.foeArt || 'skeleton') : 'skeleton', foeTint: lh ? (lh.foeTint || null) : null,
+    foeKind: lh ? (lh.foeKind || 'normal') : 'normal',
+    reason: lh ? (lh.reason || '전투 중 사망') : (cause || '사망'),
+    dmg: lh ? Math.max(0, Math.round(lh.dmg || 0)) : 0,
+    hpBefore: lh ? Math.max(0, Math.round(lh.hpBefore || 0)) : 0,
+    shieldBefore: lh ? Math.max(0, Math.round(lh.shieldBefore || 0)) : 0,
+    barrierBefore: lh ? Math.max(0, Math.round(lh.barrierBefore || 0)) : 0,
+    turn: lh ? (lh.turn || 0) : 0,
+    isCrit: !!(lh && lh.isCrit),
+    lastLogs
+  };
   G.run = null; G.battle = null; G.tree = null; G.queue = []; G.event = null;
   SLOTS[G.slot] = null; saveSlots();
   G.scr = 'death'; G.auto = false; G.autoPaused = false; clearAutoTimer();
@@ -2077,7 +2116,7 @@ async function enemyPhase(){
         const baD = Math.max(1, Math.round(b.hpMax * 0.03));
         fxNum('혈액 갑옷 -'+baD, 'dmg', 'me', 0, 10);
         blog(`혈액 갑옷 — 상태이상을 삼켜냈다 (HP −${baD})`, 'sys');
-        const baDead = hitPlayerRaw(baD);
+        const baDead = hitPlayerRaw(baD, {reason:'혈액 갑옷'});
         if(baDead) return;
       } else if(!b.statusImmune){
         if(fx.poison){ b.status.poison += fx.poison; fxNum('중독 +'+fx.poison, 'poison', 'me', 0, 10); }
@@ -2116,7 +2155,7 @@ async function enemyPhase(){
       if(e.hp<=0){ await onEnemyDead(); return; }   // 계시 등으로 적이 쓰러졌을 때
     } else {
       fxNum(dmg, 'poison', 'me', 0, 10); blog(`중독 — ${dmg} 피해`, 'sys'); b.status.poison--; SFX.poison();
-      const dead = hitPlayerRaw(dmg);
+      const dead = hitPlayerRaw(dmg, {reason:'중독'});
       if(dead) return;
       await wait(150);
     }
@@ -2124,14 +2163,14 @@ async function enemyPhase(){
   if(b.status.bleed>0){
     const dmg = Math.round(b.status.bleed * bleedUnit(G.run.floor));
     fxNum(dmg, 'poison', 'me', 0, 10); blog(`출혈 — ${dmg} 피해`, 'sys'); b.status.bleed--;
-    const dead = hitPlayerRaw(dmg);
+    const dead = hitPlayerRaw(dmg, {reason:'출혈'});
     if(dead) return;
     await wait(150);
   }
   if(b.flame && !b.statusImmune){
     const dmg = Math.max(1, Math.round(b.hpMax*0.04*(1-b.dmgRed)));
     fxNum(dmg, 'dmg', 'me', 0, 12); blog(`화상 — ${dmg} 피해`, 'sys');
-    const dead = hitPlayerRaw(dmg);
+    const dead = hitPlayerRaw(dmg, {reason:'화상'});
     if(dead) return;
     await wait(150);
   }
@@ -2239,7 +2278,7 @@ function enemyStrike(mv){
     spawnSparks('me', 6, '#ff6a5a');
     SFX.hit();
     const ref = b.reflectBase + (b.buffs.reflectT>0? b.buffs.reflect : 0);
-    const dead = hitPlayerRaw(dmg);
+    const dead = hitPlayerRaw(dmg, {reason: mv.nm || '일반 공격', isCrit: false});
     /* 거울 — 적에게 받은 직접 피해의 35%를 적에게 돌려준다 */
     if(!dead && b.mirror && e.hp>0 && dmg>0 && !b.over){
       const mr = Math.max(1, Math.round(dmg * 0.35));
@@ -2321,7 +2360,7 @@ async function onEnemyDead(){
         dmg = Math.min(dmg, capNow(b).cap);
         fxNum('단말마 '+dmg, 'agony', 'me', 0, -4);
         blog(`${b.dark?'???':e.nm}의 단말마! — <b>${dmg}</b> 피해`, 'crit');
-        const dead = hitPlayerRaw(dmg);
+        const dead = hitPlayerRaw(dmg, {reason:'단말마 폭발'});
         await wait(300);
         if(dead) return;
       }
@@ -4687,23 +4726,55 @@ function htmlEvent(){
     <button class="btn ${ev.kind==='victory'?'gold':'teal'} block" data-act="eventNext">계속</button>
   </div>`;
 }
+/* v5.15 — 사망 원인 리포트: 처치한 적 초상화 · 결정타 박스 · 사망 직전 로그 4줄 */
+const DEATH_KIND = {
+  boss:    {nm:'보스', cls:'boss'},
+  calamity:{nm:'재앙', cls:'calamity'},
+  elite:   {nm:'정예', cls:'elite'},
+  corpse:  {nm:'시체', cls:'corpse'},
+  normal:  {nm:'일반', cls:'normal'}
+};
 function htmlDeath(){
   const d = G.deathInfo;
   if(!d) return htmlTitle();
-  return `<div class="sumScreen">
-    <div style="width:120px;height:100px;margin:0 auto;filter:drop-shadow(0 0 14px rgba(224,72,72,.6))">${ART.foe('skeleton')}</div>
-    <h2>사망</h2>
-    <p style="margin:0;color:#c9bfd6;font-size:12.5px">${d.cause} · 영구 사망. 이름은 탑에 남는다.</p>
+  const K = DEATH_KIND[d.foeKind] || DEATH_KIND.normal;
+  const art = ART.foe(d.foeArt || 'skeleton', d.foeTint || null);
+  const reason = d.reason || d.cause || '사망';
+  const logs = (Array.isArray(d.lastLogs) ? d.lastLogs : []).slice(-4);
+  const dmg = Math.round(d.dmg || 0);
+  const logsHtml = logs.length ? `<div class="deathLogs" id="deathLogs">
+      <div class="dlHead">사망 직전 기록</div>
+      ${logs.map((l,i)=>`<div class="dlLine${i===logs.length-1? ' last':''}">${escTxt(l)}</div>`).join('')}
+    </div>` : '';
+  return `<div class="sumScreen deathScreen">
+    <div class="deathTop">
+      <div class="deathPortrait ${K.cls}" id="deathPortrait" aria-label="${escTxt(d.foeNm || '알 수 없는 적')} 초상화">${art}</div>
+      <div class="deathHeadTx">
+        <h2>사망</h2>
+        <p>영구 사망. 이름은 탑에 남는다.</p>
+      </div>
+    </div>
+    <div class="deathKiller" id="deathKiller">
+      <div class="dkTitle">
+        <span class="dkBadge ${K.cls}" id="dkBadge">${K.nm}</span>
+        <b class="dkName" id="dkName">${escTxt(d.foeNm || '탑의 어둠')}</b>
+        <span class="dkDot">·</span>
+        <span class="dkReason" id="dkReason">${escTxt(reason)}</span>
+      </div>
+      ${dmg>0 ? `<div class="dkDmg" id="dkDmg"><b>${fmt(dmg)}</b><span>피해</span>${d.isCrit? '<em class="dkCrit">치명타</em>':''}</div>` : ''}
+      <div class="dkMeta" id="dkMeta">직전 HP ${fmt(Math.max(0, d.hpBefore||0))} · 보호막 ${fmt(Math.max(0, d.shieldBefore||0))} · 방벽 ${Math.max(0, Math.round(d.barrierBefore||0))} · ${Math.max(0, Math.round(d.turn||0))}턴</div>
+    </div>
+    ${logsHtml}
     <div class="sumCard">
-      <div class="row"><span>이름 / 직업</span><b>${d.name} · ${d.jobNm} Lv.${d.lv}</b></div>
+      <div class="row"><span>이름 / 직업</span><b>${escTxt(d.name)} · ${escTxt(d.jobNm)} Lv.${d.lv}</b></div>
       <div class="row"><span>도달 층</span><b>${d.floor}층</b></div>
       <div class="row"><span>처치</span><b>${d.kills}마리</b></div>
       <div class="row"><span>획득 영혼석</span><b>${fmt(d.souls)} ◆ (층 보너스 +${d.bonus})</b></div>
       <div class="row" style="border:0"><span>보유 영혼석</span><b class="bigNum">◆ ${fmt(P.souls)}</b></div>
     </div>
-    <p style="margin:0;color:#9c92aa;font-size:11.5px">시체는 탑에 남았다. 다음 등반에서 유품을 주워 가거나, 함께 묻히거나.</p>
-    <button class="btn red block" data-act="goJob" style="min-height:54px;font-size:17px;margin-top:6px">다시 도전</button>
-    <button class="btn ghost block" data-act="goTitle">타이틀로</button>
+    <p class="deathNote">시체는 탑에 남았다. 다음 등반에서 유품을 주워 가거나, 함께 묻히거나.</p>
+    <button class="btn red block deathRetry" data-act="goJob">다시 도전</button>
+    <button class="btn ghost block deathTitleBtn" data-act="goTitle">타이틀로</button>
   </div>`;
 }
 
