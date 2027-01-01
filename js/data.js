@@ -33,80 +33,82 @@ DATA.tierOf = function(skOrId){
 };
 
 /* 스킬: st=계수 스탯, pwr=위력(%), cd=쿨타임(턴), first=턴 미소모(선제), tier=등급
-   등급 기준 — 기준 영웅(주스탯 30·최대HP 600·15층)에서 evalSkill(턴당 기대 점수) +
-   고유 효과(처형·석화·관통·흡혈·방벽 등)의 전투 영향력으로 매겼다. */
+   등급 기준 — 기준 영웅(주스탯 45·최대HP 650·15층)에서 evalSkill(턴당 기대 점수) +
+   고유 효과(처형·석화·관통·흡혈·방벽 등)의 전투 영향력으로 매겼다.
+   v5.17 전수 리밸런스 — 15층 기준 점수 구간이 등급과 그대로 맞는다:
+   C 18~23 < B 25~34 < A 35~47 < S 48~63 < U 64~70 (C<B<A<S<U 완전 분리). */
 DATA.SKILLS = {
   /* ── 전사 ── */
   smash:   {nm:'강타', el:'physical', st:'str', pwr:165, cd:1, tier:'B'},
   combo:   {nm:'연속 베기', el:'physical', st:'str', pwr:82, cd:0, hits:2, tier:'S'},
-  bash:    {nm:'방패 밀치기', el:'physical', st:'str', pwr:95, cd:2, fx:{barrier:1}, tier:'A'},
+  bash:    {nm:'방패 밀치기', el:'physical', st:'str', pwr:135, cd:2, fx:{barrier:1}, tier:'A'},
   vampcut: {nm:'흡혈 베기', el:'physical', st:'str', pwr:120, cd:2, fx:{lifesteal:.4}, tier:'C'},
   frenzy:  {nm:'광폭 참격', el:'physical', st:'str', pwr:240, cd:3, tier:'C'},
   /* ── 마법사 ── */
   fireball:{nm:'화염구', el:'magic', st:'int', pwr:175, cd:1, tier:'B'},
   bolt:    {nm:'연쇄 번개', el:'magic', st:'int', pwr:98, cd:1, hits:2, tier:'A'},
-  frost:   {nm:'빙결의 손길', el:'magic', st:'int', pwr:115, cd:2, fx:{stun:.45}, tier:'B'},
-  arcane:  {nm:'마력 폭주', el:'magic', st:'int', pwr:0, cd:4, fx:{buffAtk:.5, buffTurns:3, shieldPct:.15}, tier:'A'},
+  frost:   {nm:'빙결의 손길', el:'magic', st:'int', pwr:125, cd:2, fx:{stun:.6}, tier:'B'},
+  arcane:  {nm:'마력 폭주', el:'magic', st:'int', pwr:0, cd:3, fx:{buffAtk:.5, buffTurns:3, shieldPct:.2}, tier:'A'},
   drain:   {nm:'영혼 흡수', el:'magic', st:'int', pwr:130, cd:2, fx:{lifesteal:.5}, tier:'B'},
   /* ── 성직자 ── */
   smite:   {nm:'신성 타격', el:'holy', st:'fai', pwr:155, cd:1, tier:'B'},
   healLight:{nm:'치유의 빛', el:'holy', st:'fai', pwr:0, cd:3, fx:{healPct:.30}, tier:'S'},
-  blessWall:{nm:'축복의 방벽', el:'holy', st:'fai', pwr:0, cd:4, fx:{barrier:1}, tier:'C'},
+  blessWall:{nm:'축복의 방벽', el:'holy', st:'fai', pwr:0, cd:3, fx:{barrier:1, shieldPct:.05}, tier:'C'},
   judgment:{nm:'심판의 빛', el:'holy', st:'fai', pwr:210, cd:3, tier:'C'},
-  purify:  {nm:'정화의 성광', el:'holy', st:'fai', pwr:105, cd:2, fx:{healPct:.15}, tier:'A'},
+  purify:  {nm:'정화의 성광', el:'holy', st:'fai', pwr:105, cd:2, fx:{healPct:.14}, tier:'A'},
   /* ── 사냥꾼 ── */
   venom:   {nm:'독침', el:'poison', st:'dex', pwr:88, cd:1, fx:{poison:3}, tier:'S'},
   vitals:  {nm:'급소 찌르기', el:'pierce', st:'dex', pwr:160, cd:2, fx:{pierce:true}, tier:'C'},
   bleedcut:{nm:'출혈 난도질', el:'physical', st:'dex', pwr:68, cd:1, hits:2, fx:{bleed:2}, tier:'S'},
-  shadow:  {nm:'그림자 회피', el:'physical', st:'dex', pwr:0, cd:4, fx:{evade:.4, buffTurns:2, shieldPct:.1}, tier:'B'},
+  shadow:  {nm:'그림자 회피', el:'physical', st:'dex', pwr:0, cd:3, fx:{evade:.45, buffTurns:2, shieldPct:.12}, tier:'B'},
   volley:  {nm:'연발 사격', el:'pierce', st:'dex', pwr:72, cd:1, hits:3, tier:'A'},
   /* ── 드라군 ── */
   lance:   {nm:'용창 찌르기', el:'pierce', st:'str', pwr:175, cd:1, fx:{pierce:true}, tier:'A'},
-  scales:  {nm:'비늘 반사', el:'physical', st:'str', pwr:0, cd:3, fx:{reflect:.4, buffTurns:2, shieldPct:.15}, tier:'A'},
+  scales:  {nm:'비늘 반사', el:'physical', st:'str', pwr:0, cd:3, fx:{reflect:.45, buffTurns:2, shieldPct:.18}, tier:'A'},
   ironwall:{nm:'철벽 수호', el:'physical', st:'str', pwr:65, cd:3, fx:{barrier:1, shieldPct:.2}, tier:'S'},
-  dragonwrath:{nm:'용의 분노', el:'physical', st:'str', pwr:230, cd:3, fx:{lifesteal:.25}, tier:'U'},
-  bloodarmor:{nm:'피의 갑주', el:'physical', st:'str', pwr:105, cd:2, fx:{healPct:.15}, tier:'A'},
+  dragonwrath:{nm:'용의 분노', el:'physical', st:'str', pwr:380, cd:2, fx:{lifesteal:.4}, tier:'U'},
+  bloodarmor:{nm:'피의 갑주', el:'physical', st:'str', pwr:105, cd:2, fx:{healPct:.13}, tier:'A'},
   /* ── 성녀 ── */
-  sanctuary:{nm:'성역 전개', el:'holy', st:'fai', pwr:0, cd:4, fx:{barrier:2}, tier:'B'},
+  sanctuary:{nm:'성역 전개', el:'holy', st:'fai', pwr:0, cd:3, fx:{barrier:2}, tier:'B'},
   holyHeal:{nm:'신성한 치유', el:'holy', st:'fai', pwr:0, cd:3, fx:{healPct:.35}, tier:'S'},
   radiance:{nm:'빛의 심판', el:'holy', st:'fai', pwr:195, cd:2, tier:'B'},
   grace:   {nm:'축복의 가호', el:'holy', st:'fai', pwr:0, cd:3, fx:{shieldPct:.25, buffAtk:.2, buffTurns:2}, tier:'A'},
   gracespear:{nm:'은총의 창', el:'holy', st:'fai', pwr:150, cd:1, fx:{lifesteal:.3}, tier:'A'},
   /* ── 보상 풀 ── */
-  crush:   {nm:'분쇄 강타', el:'physical', st:'str', pwr:210, cd:2, fx:{defDown:.3, atkDown:.25, buffTurns:3}, tier:'B'},
+  crush:   {nm:'분쇄 강타', el:'physical', st:'str', pwr:190, cd:2, fx:{defDown:.25, atkDown:.15, buffTurns:3}, tier:'B'},
   harvest: {nm:'피의 수확', el:'physical', st:'str', pwr:150, cd:2, fx:{lifesteal:.6}, tier:'B'},
-  plague:  {nm:'역병 안개', el:'poison', st:'int', pwr:95, cd:1, fx:{poison:5}, tier:'S'},
-  ruin:    {nm:'파멸의 일격', el:'physical', st:'str', pwr:340, cd:4, fx:{pierce:true}, tier:'U'},
+  plague:  {nm:'역병 안개', el:'poison', st:'int', pwr:110, cd:2, fx:{poison:4}, tier:'S'},
+  ruin:    {nm:'파멸의 일격', el:'physical', st:'str', pwr:530, cd:3, fx:{pierce:true, execute:true}, tier:'U'},
   renewal: {nm:'재생의 가호', el:'holy', st:'fai', pwr:0, cd:3, fx:{healPct:.25, shieldPct:.15}, tier:'S'},
-  slaughter:{nm:'학살', el:'physical', st:'str', pwr:72, cd:2, hits:4, tier:'U'},
-  holyburst:{nm:'성스러운 폭발', el:'holy', st:'fai', pwr:185, cd:2, tier:'U'},
+  slaughter:{nm:'학살', el:'physical', st:'str', pwr:115, cd:2, hits:4, fx:{bleed:1}, tier:'U'},
+  holyburst:{nm:'성스러운 폭발', el:'holy', st:'fai', pwr:340, cd:2, fx:{pierce:true, healPct:.08}, tier:'U'},
   shadowstrike:{nm:'그림자 일격', el:'pierce', st:'dex', pwr:190, cd:2, fx:{critAdd:.3, track:true}, tier:'A'},
-  ward:    {nm:'수호의 방벽', el:'holy', st:'fai', pwr:70, cd:3, fx:{barrier:1, shieldPct:.1}, tier:'A'},
-  bloodfang:{nm:'혈아', el:'physical', st:'str', pwr:155, cd:2, fx:{lifesteal:.45, bleed:2}, tier:'S'},
+  ward:    {nm:'수호의 방벽', el:'holy', st:'fai', pwr:70, cd:3, fx:{barrier:1, shieldPct:.12}, tier:'A'},
+  bloodfang:{nm:'혈아', el:'physical', st:'str', pwr:170, cd:2, fx:{lifesteal:.45, bleed:2}, tier:'S'},
   arcaneNova:{nm:'비전 폭발', el:'magic', st:'int', pwr:205, cd:2, tier:'B'},
   frostNova:{nm:'서리 폭풍', el:'magic', st:'int', pwr:125, cd:2, hits:2, fx:{stun:.25}, tier:'A'},
-  reflectPlate:{nm:'역반사 갑주', el:'physical', st:'str', pwr:0, cd:3, fx:{reflect:.6, buffTurns:2}, tier:'C'},
-  execution:{nm:'처형', el:'physical', st:'str', pwr:160, cd:3, fx:{execute:true}, tier:'U'},
+  reflectPlate:{nm:'역반사 갑주', el:'physical', st:'str', pwr:0, cd:3, fx:{reflect:.8, buffTurns:2}, tier:'C'},
+  execution:{nm:'처형', el:'physical', st:'str', pwr:390, cd:2, fx:{execute:true, pierce:true}, tier:'U'},
   huntmark:{nm:'사냥 표식', el:'pierce', st:'dex', pwr:110, cd:2, fx:{track:true, critAdd:.25, buffTurns:3}, tier:'C'},
-  venombite:{nm:'맹독의 송곳니', el:'poison', st:'dex', pwr:120, cd:2, fx:{poison:4, lifesteal:.3}, tier:'S'},
-  stonegaze:{nm:'석화의 시선', el:'magic', st:'int', pwr:100, cd:2, fx:{petrify:2}, tier:'U'},
+  venombite:{nm:'맹독의 송곳니', el:'poison', st:'dex', pwr:135, cd:2, fx:{poison:3, lifesteal:.4}, tier:'S'},
+  stonegaze:{nm:'석화의 시선', el:'magic', st:'int', pwr:200, cd:1, fx:{petrify:2, stun:.35}, tier:'U'},
   /* ── v5.16 신규 직업 4종 전용 스킬 12종 ── */
   /* 암살자 — 기량·치명타·회피·관통·처형 */
   silentstrike:{nm:'무음 참격', el:'pierce', st:'dex', pwr:175, cd:1, fx:{track:true, critAdd:.15, buffTurns:2}, tier:'A'},
   thousandcuts:{nm:'천겹 베기', el:'physical', st:'dex', pwr:58, cd:2, hits:5, fx:{bleed:2}, tier:'S'},
-  assassinate: {nm:'암살', el:'pierce', st:'dex', pwr:205, cd:3, fx:{execute:true, pierce:true, lifesteal:.2}, tier:'U'},
+  assassinate: {nm:'암살', el:'pierce', st:'dex', pwr:285, cd:2, fx:{execute:true, pierce:true, lifesteal:.25, track:true}, tier:'U'},
   /* 네크로맨서 — 지능·중독·흡혈·보호막 */
   soulharvest: {nm:'영혼 수확', el:'magic', st:'int', pwr:150, cd:2, fx:{lifesteal:.35, poison:2}, tier:'A'},
   boneward:    {nm:'뼈 갑옷', el:'physical', st:'int', pwr:70, cd:3, fx:{barrier:1, shieldPct:.18}, tier:'A'},
-  cursewail:   {nm:'저주의 곡', el:'poison', st:'int', pwr:105, cd:2, fx:{poison:3, petrify:1}, tier:'S'},
+  cursewail:   {nm:'저주의 곡', el:'poison', st:'int', pwr:112, cd:2, fx:{poison:3, petrify:1}, tier:'S'},
   /* 뱀파이어 — 극한 흡혈·출혈·높은 체력 */
-  bloodlance:  {nm:'혈창', el:'physical', st:'str', pwr:170, cd:2, fx:{lifesteal:.55, bleed:2}, tier:'A'},
-  crimsonfeast:{nm:'피의 향연', el:'physical', st:'str', pwr:110, cd:3, fx:{lifesteal:.4, healPct:.15, buffAtk:.3, buffTurns:3}, tier:'S'},
-  crimsonmoon: {nm:'핏빛 월광', el:'physical', st:'str', pwr:230, cd:3, fx:{lifesteal:.5, bleed:3}, tier:'U'},
+  bloodlance:  {nm:'혈창', el:'physical', st:'str', pwr:150, cd:2, fx:{lifesteal:.45, bleed:2}, tier:'A'},
+  crimsonfeast:{nm:'피의 향연', el:'physical', st:'str', pwr:110, cd:3, fx:{lifesteal:.4, healPct:.17, buffAtk:.3, buffTurns:3}, tier:'S'},
+  crimsonmoon: {nm:'핏빛 월광', el:'physical', st:'str', pwr:265, cd:3, fx:{lifesteal:.5, bleed:3}, tier:'U'},
   /* 발키리 — 근력·신앙 하이브리드·다중 방벽·신성 강타 */
-  valkshield:  {nm:'천상의 방패', el:'holy', st:'fai', pwr:0, cd:3, fx:{barrier:2, reflect:.35, buffTurns:2}, tier:'S'},
+  valkshield:  {nm:'천상의 방패', el:'holy', st:'fai', pwr:0, cd:3, fx:{barrier:2, reflect:.35, buffTurns:2, shieldPct:.15}, tier:'S'},
   heavenspear: {nm:'천상의 창', el:'holy', st:'fai', pwr:180, cd:1, fx:{pierce:true, lifesteal:.2}, tier:'A'},
-  ragnarok:    {nm:'신들의 황혼', el:'holy', st:'fai', pwr:260, cd:4, fx:{pierce:true, buffAtk:.25, buffTurns:3}, tier:'U'},
+  ragnarok:    {nm:'신들의 황혼', el:'holy', st:'fai', pwr:400, cd:2, fx:{pierce:true, buffAtk:.25, buffTurns:3}, tier:'U'},
 };
 
 for(const _k in DATA.SKILLS) DATA.SKILLS[_k].id = _k;

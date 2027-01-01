@@ -211,8 +211,11 @@ function btV512Mul(F){
   if(F <= 100) return 1.36;
   return 1.38;
 }
-function poisonUnit(floor){ return 3 * btScale(floor); }
-function bleedUnit(floor){ return 4 * btScale(floor); }
+/* v5.17 — 지속피해(중독·출혈) 성장 상한: 15층까지는 기존 btScale 그대로, 15층을 넘으면 btRamp를 15층 값에 고정한다.
+   (btScale의 고층 램프 ×7.9가 지속피해에만 그대로 붙어 30·60층에서 중독·출혈이 직접 피해를 몇 배 앞지르던 역전을 막는다) */
+function dotRamp(floor){ return Math.min(btRamp(floor), btRamp(15)); }
+function poisonUnit(floor){ return 3 * btBase(floor) * dotRamp(floor); }
+function bleedUnit(floor){ return 4 * btBase(floor) * dotRamp(floor); }
 /* 레벨업 1회 성장분 — 구 세이브의 비정상 레벨도 층+3 이상으로 폭주하지 않게 층 기준으로 상한 */
 function applyLevelGain(r, lv){
   const gr = DATA.JOB_MAP[r.job].gr;
@@ -4557,7 +4560,7 @@ function skCmpRows(id, lv){
   if(f.barrier) rows.push(['방벽', `+${f.barrier}`, `적 공격 ${f.barrier}회 무효`]);
   if(num.poisonDmg) rows.push(['중독 피해', `턴당 약 ${fmt(num.poisonDmg)}`, `${f.poison}중첩 · ${num.floor}층 기준`]);
   if(num.bleedDmg) rows.push(['출혈 피해', `턴당 약 ${fmt(num.bleedDmg)}`, `${f.bleed}중첩 · ${num.floor}층 기준`]);
-  if(f.lifesteal) rows.push(['흡혈', `${Math.round(f.lifesteal*100)}%`, '가한 피해만큼 HP 회복']);
+  if(f.lifesteal) rows.push(['흡혈', `${Math.round(f.lifesteal*100)}%`, `가한 피해의 ${Math.round(f.lifesteal*100)}%만큼 HP 회복`]);
   if(f.stun) rows.push(['기절', `${Math.round(f.stun*100)}%`, '적중 시 적 1턴 행동 불가']);
   if(f.petrify) rows.push(['석화', `${f.petrify}중첩`, '3중첩 시 1턴 기절']);
   if(f.buffAtk) rows.push(['공세', `+${Math.round(f.buffAtk*100)}%`, `${f.buffTurns||3}턴 지속`]);
@@ -4580,7 +4583,7 @@ function skFxBrief(sk){
   if(f.pierce) L.push('관통 — 적 방벽·보호막을 무시하고 방어 절반만 적용');
   if(f.track) L.push('추적 — 적의 회피를 무시');
   if(f.execute) L.push('처형 — 적이 잃은 HP 비례 최대 +80% 추가');
-  if(f.lifesteal) L.push(`흡혈 ${Math.round(f.lifesteal*100)}% — 가한 피해만큼 HP 회복`);
+  if(f.lifesteal) L.push(`흡혈 ${Math.round(f.lifesteal*100)}% — 가한 피해의 ${Math.round(f.lifesteal*100)}%만큼 HP 회복`);
   if(f.healPct) L.push(`최대 HP의 ${Math.round(f.healPct*100)}% 즉시 회복 (+5%p/Lv)`);
   if(f.shieldPct) L.push(`최대 HP의 ${Math.round(f.shieldPct*100)}% 보호막 (피해 먼저 흡수)`);
   if(f.barrier) L.push(`방벽 +${f.barrier} — 적 공격 ${f.barrier}회를 피해 없이 막음`);
@@ -4954,7 +4957,7 @@ function htmlHelpSheet(){
   return `<h3><span>도움말</span><span class="sp"></span><button class="closeX" data-act="closeSheet">✕</button></h3>
   <div class="helpSec"><h4>등급 — 스킬·장비 공통 5단계 (별 5개 만점)</h4><ul>
     <li><b style="color:#9aa0a6">일반 ★☆☆☆☆</b> → <b style="color:#4da6ff">희귀 ★★☆☆☆</b> → <b style="color:#b66dff">영웅 ★★★☆☆</b> → <b style="color:#ffca42">전설 ★★★★☆</b> → <b style="color:#ff4d6d">고유 ★★★★★</b></li>
-    <li><b>스킬 등급</b>은 기준 영웅(주스탯 30·15층)에서의 턴당 기대 점수와 고유 효과로 매긴다. 스킬 선택 화면은 <b>지금 내 스탯 기준 종합 점수</b>로 새 스킬과 고친 칸을 비교해 <b>▲ 새 스킬이 더 좋아요 / ≒ 취향 차이 / ▼ 기존 유지 추천</b>을 바로 알려준다.</li>
+    <li><b>스킬 등급</b>은 기준 영웅(주스탯 45·최대HP 650·15층)에서의 턴당 기대 점수와 고유 효과로 매긴다. v5.17부터 점수 구간이 등급 순서 그대로다 — 일반 &lt; 희귀 &lt; 영웅 &lt; 전설 &lt; 고유(고유 스킬이 항상 가장 강하고, 기본 스킬이 고유를 앞지르지 않는다). 스킬 선택 화면은 <b>지금 내 스탯 기준 종합 점수</b>로 새 스킬과 고친 칸을 비교해 <b>▲ 새 스킬이 더 좋아요 / ≒ 취향 차이 / ▼ 기존 유지 추천</b>을 바로 알려준다.</li>
     <li><b>장비 점수</b> — 지금 내 스탯 대비 각 옵션의 <b>상대 기여도</b>(100% = 1,000점)다. 공격 스탯은 직업 주스탯 1.0 · 장착 스킬이 쓰는 보조 스탯 0.75~1.0 · 안 쓰는 스탯 0.2 가중, 방어는 받는 피해 감소율, 치명타는 기대 딜 증가율, 최대 HP는 늘어난 비율, 고유 효과(흡혈+·방벽·금기 등)도 같은 저울로 환산한다 — 1층이든 100층이든 주스탯 몇 점이 방어·치명타·흡혈을 압도하지 않는다.</li>
     <li><b>고유 장비(★★★★★)</b> — 전설 위의 최상위 등급. 전설보다 기본 스탯이 약 +40% 높고, <b>고유 능력 2종</b>이 붙는다. 10층 단위 <b>보스</b>(10층 14%·20층 18%·30층 22%…), <b>재앙</b>(10%), <b>15층+ 정예</b>(5%~)에서만 드물게 나온다(일반 전투에서는 안 나온다). 분해 시 영혼석 260+. <b>60% 확률로 원작 '전설의 무구' 155종</b>(무기 54·투구 10·방어구 45·장갑 11·장신구 35) 중 하나의 이름과 대표 패시브가 붙는다.</li>
     <li>등급마다 색·별이 같다: 회색/파랑/보라/금색/진홍·황금 이중 광택.</li>
