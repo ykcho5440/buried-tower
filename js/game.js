@@ -253,6 +253,10 @@ function runHpCeil(st){
   if(st && st.eq && st.eq.overhealTrue) return Math.max(st.cap, Math.round(st.hpMax * 2.5));
   return st ? st.hpMax : 1;
 }
+/* v5.18 — 방 보상(보물·비밀통로·주사위) 영혼석 배율: 실험실 부품 + 계약의 soulPct를 전투 승리(victory)와 같은 방식으로 곱한다 */
+function soulGainMul(){
+  return (1 + (labBonus().soulPct||0)) * (1 + (contractBonus().soulPct||0));
+}
 
 /* ─────────── 특성/장비 계산 ─────────── */
 /* v5.16 — 직업 특성: 망자의 주인(단말마 무시) · 천상의 방패(방벽 +2) · 그림자 보법(치명타·회피) · 피의 갈증(흡혈) */
@@ -1280,7 +1284,8 @@ function finishRoom(){
   if(!G.run || !G.tree) return;
   G.battle = null;
   const st = totalStats();
-  G.run.hp = Math.max(1, Math.min(G.run.hp, st.hpMax));
+  /* v5.18 — 초월 치유(진) 보유 시 방 종료에도 오버힐 HP(최대 HP ×2.5)를 유지한다 */
+  G.run.hp = Math.max(1, Math.min(G.run.hp, runHpCeil(st)));
   advanceFloor();
   G.autoPaused = false;
   G.scr = 'room';
@@ -1314,7 +1319,7 @@ function secretPassage(room){
     const F = r.floor;
     const rar = rollRarity(F, 2);
     const item = genItem(F, {rarity: rar});
-    const sGain = Math.round((26 + F*3.4) * (1 + (labBonus().soulPct||0)));
+    const sGain = Math.round((26 + F*3.4) * soulGainMul());
     r.souls += sGain; P.souls += sGain; saveSouls(); SFX.coin();
     banner('숨은 보물방', 'gold', 0.8);
     G.queue = [()=> showLoot(item, 'treasure')];
@@ -1369,7 +1374,7 @@ function enterRoom(room){
   if(room.type==='treasure'){
     const rar = rollRarity(r.floor, 1);
     const item = genItem(r.floor, {rarity: rar});
-    const sGain = Math.round((11 + r.floor*2.2) * (1 + (labBonus().soulPct||0)));
+    const sGain = Math.round((11 + r.floor*2.2) * soulGainMul());
     r.souls += sGain; P.souls += sGain; saveSouls(); SFX.coin();
     G.queue = [()=> showLoot(item, 'treasure')];
     if(Math.random()<0.20) G.queue.push(()=> showSkillPick('treasure'));
@@ -1396,12 +1401,13 @@ function enemyWarnings(e, b){
   const moves = e.moves || [];
   const hasPetrify = moves.some(m=>m.fx && m.fx.petrify);
   const heavy = moves.find(m=>(m.pwr||0) >= 200);
-  if(e.kind==='calamity') w.push(['재 앙', `재앙 — ${e.nm}. 여기서 끝내라. 한 수만 삐끗해도 뼈도 못 남긴다.`]);
-  if(heavy) w.push(['치명 강타', `치명 강타 — <b>${heavy.nm}</b>. 정통으로 맞으면 그대로 끝이다.`]);
+  const nmShown = (b && b.dark) ? '???' : e.nm;   // v5.18 — 어둠 방에서는 보스 이름을 숨긴다
+  if(e.kind==='calamity') w.push(['재 앙', `재앙 — ${nmShown}. 여기서 끝내라. 한 수만 삐끗해도 뼈도 못 남긴다.`]);
+  if(heavy) w.push(['치명 강타', (b && b.dark) ? '치명 강타 — 정체를 감춘 일격이 온다. 정통으로 맞으면 그대로 끝이다.' : `치명 강타 — <b>${heavy.nm}</b>. 정통으로 맞으면 그대로 끝이다.`]);
   if(e.agony>0 && !b.ignoreAgony) w.push(['단말마', '단말마 — 숨이 끊기는 순간 폭발한다. 방벽을 남겨라.']);
   if(e.reflect>0) w.push(['반사', '반사 — 베인 만큼 그대로 되돌아온다.']);
   if(hasPetrify) w.push(['석화', '석화 — 시선을 마주치지 마라. 세 번 닿으면 굳는다.']);
-  if(e.kind==='boss') w.push(['지배자', `${e.title||'층계의 지배자'} — ${e.nm}. 문이 닫혔다.`]);
+  if(e.kind==='boss') w.push(['지배자', `${e.title||'층계의 지배자'} — ${nmShown}. 문이 닫혔다.`]);
   return w;
 }
 function startBattle(room, enemyDef){
@@ -1448,7 +1454,7 @@ function startBattle(room, enemyDef){
     stats: st, hpMax: st.hpMax, hp: r.hp,
     shield: carryShield, barrier: baseBarrier,
     status: {poison:0, bleed:0, petrify:0, stun:0},
-    buffs: {atkUp:0, atkUpT:0, reflect:0, reflectT:0, evade:0, evadeT:0, critAdd:0, critAddT:0, trackT:0, atkDown:0, atkDownT:0},
+    buffs: {atkUp:0, atkUpT:0, reflect:0, reflectT:0, evade:0, evadeT:0, critAdd:0, critAddT:0, trackT:0, atkDown:0, atkDownT:0, defDown:0, defDownT:0},
     turn: 1, phase: 'player', busy: false, freeLeft: 2, over: false, deadHandled: false,
     limitBreak: !!(st.lab.limitBreak || st.eq.limitBreak),
     ignoreAgony: !!(st.eq.ignoreAgony || cb.ignoreAgony),
@@ -1528,7 +1534,8 @@ function startBattle(room, enemyDef){
 
   // 도입 로그 — 건조한 문체 + 위협 경고
   const warns = enemyWarnings(e, b);
-  if(mods.boss){ banner(e.nm, 'red'); SFX.boss(); blog(`${e.nm} — ${e.title||'층계의 지배자'}`, 'crit'); }
+  /* v5.18 — 어둠 방에서는 보스의 이름·칭호도 '???'로 가린다(배너·로그·위협 경고) */
+  if(mods.boss){ banner(b.dark? '???' : e.nm, 'red'); SFX.boss(); blog(b.dark? `??? — ${e.title||'층계의 지배자'}` : `${e.nm} — ${e.title||'층계의 지배자'}`, 'crit'); }
   else blog(b.dark? '어둠이 짙다. 저편에서 발소리가 다가온다.' : `${e.nm}이(가) 앞을 막았다.`, 'sys');
   if(mods.flood && !b.kingsRoad) blog('수몰 — 발목까지 물이 찬다. 스킬 쿨타임이 늘어난 채 시작한다.', 'warn');
   if(mods.seal && !b.kingsRoad && !b.bloodArmor && !lab.immune && b.seals.length) blog(`봉인 — ${DATA.SKILLS[r.skills[b.seals[0]].id].nm}이(가) 봉인되었다.`, 'warn');
@@ -1781,7 +1788,7 @@ async function doCast(i, opts){
 
 async function resolvePlayerSkill(i, sk, s, noCombo){
   const b = G.battle, e = b.e;
-  const f = sk.fx||{};
+  const f = skillFxAt(sk, s.lv);     // v5.18 — 레벨 스케일 반영(회복·보호막·반사·회피·방벽·공세)
   const name = sk.nm;
   /* 혈기왕성(금기) — HP 35% 이하일 때 스킬을 쓰면 전투당 1회 HP를 완전히 회복한다 */
   if(b.vigorous && b.vigorousLeft>0 && b.hp>0 && b.hp <= b.hpMax*0.35){
@@ -1802,7 +1809,7 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
   }
   // 자기 효과
   if(f.healPct){
-    const amt = healPlayer(Math.round(b.hpMax * (f.healPct + (s.lv>1? 0.05*(s.lv-1):0))), {skill:true});
+    const amt = healPlayer(Math.round(b.hpMax * f.healPct), {skill:true});
     fxNum('+'+amt, 'heal', 'me'); blog(`<b>${name}</b> — HP ${amt} 회복`, 'sys'); SFX.heal();
     updateBattleHud();
   }
@@ -1900,12 +1907,6 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
           }
           if(b.over) break;
         }
-        if(f.poison){ e.status.poison += f.poison; fxNum('중독 +'+f.poison, 'poison', 'foe', rint(-10,10), 14); }
-        if(f.bleed){ e.status.bleed += f.bleed; fxNum('출혈 +'+f.bleed, 'poison', 'foe', rint(-10,10), 14); }
-        if(b.poisonOnHit){ e.status.poison += b.poisonOnHit; fxNum('중독 +'+b.poisonOnHit, 'poison', 'foe', rint(-10,10), 14); }
-        if(b.bleedOnHit){ e.status.bleed += b.bleedOnHit; fxNum('출혈 +'+b.bleedOnHit, 'poison', 'foe', rint(-10,10), 14); }
-        if(f.petrify){ e.status.petrify += f.petrify; fxNum('석화 +'+f.petrify, 'poison', 'foe', rint(-10,10), 14); }
-        if(f.stun && Math.random() < f.stun){ e.status.stun = Math.max(e.status.stun, 1); fxNum('기절!', 'block', 'foe', 0, -6); blog(`${b.dark?'???':e.nm} 기절!`, 'sys'); }
         /* 사신의 낫(금기) — 적중 시 15% 확률: 일반·정예는 즉사, 보스·재앙은 최대 HP 12% 방어 무시 추가 피해(피해 상한 적용) */
         if(b.reapersScythe && e.hp>0 && !b.over && Math.random() < 0.15){
           const isBigFoe = (e.kind==='boss' || e.kind==='calamity');
@@ -1923,6 +1924,16 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
           }
           bigShake(); spawnSparks('foe', 18, '#ff4d6d', true);
         }
+      }
+      /* v5.18 — 적 보호막이 피해를 전부 흡수해 최종 dmg가 0이 돼도, '직접 적중'했다면(빗나감·방벽 차단은 위에서 continue)
+         중독·출혈·석화·기절 같은 상태이상은 부여한다. 흡혈은 위 dmg>0 블록에서 실제 가한 HP 피해 기준으로만 발동한다. */
+      if(!b.over && !b.deadHandled){
+        if(f.poison){ e.status.poison += f.poison; fxNum('중독 +'+f.poison, 'poison', 'foe', rint(-10,10), 14); }
+        if(f.bleed){ e.status.bleed += f.bleed; fxNum('출혈 +'+f.bleed, 'poison', 'foe', rint(-10,10), 14); }
+        if(b.poisonOnHit){ e.status.poison += b.poisonOnHit; fxNum('중독 +'+b.poisonOnHit, 'poison', 'foe', rint(-10,10), 14); }
+        if(b.bleedOnHit){ e.status.bleed += b.bleedOnHit; fxNum('출혈 +'+b.bleedOnHit, 'poison', 'foe', rint(-10,10), 14); }
+        if(f.petrify){ e.status.petrify += f.petrify; fxNum('석화 +'+f.petrify, 'poison', 'foe', rint(-10,10), 14); }
+        if(f.stun && Math.random() < f.stun){ e.status.stun = Math.max(e.status.stun, 1); fxNum('기절!', 'block', 'foe', 0, -6); blog(`${b.dark?'???':e.nm} 기절!`, 'sys'); }
       }
       updateBattleHud();
       await wait(180);
@@ -1948,10 +1959,10 @@ async function resolvePlayerSkill(i, sk, s, noCombo){
       await wait(130);
     }
   }
-  /* 쓰나미 — 쿨다운 5 이상인 스킬을 쓰면 공격력 150%의 방어 무시 추가 일격 */
+  /* 쓰나미 — 쿨다운 3 이상인 스킬을 쓰면 공격력 150%의 방어 무시 추가 일격 (v5.18: 스킬 cd 최대 3 체계에 맞춰 복구) */
   if(b.tsunami && !noCombo && e.hp>0 && !b.over){
     const tscd = Math.max(0, (sk.cd||0) + 1 - (b.cdCut||0));
-    if((sk.cd||0) >= 5 || tscd >= 5){
+    if((sk.cd||0) >= 3 || tscd >= 4){
       const stp = b.stats;
       const atk = Math.max(stp.str||0, stp.dex||0, stp.int||0, stp.fai||0);
       let td = atk * 1.5 * (1 + buffAtkVal() + (b.dmgUp||0));
@@ -2103,21 +2114,14 @@ function settleDeath(cause){
   render();
 }
 
-function enemyPickMove(e){
-  // 쿨타임 있는 기술 우선
-  for(let i=0;i<e.moves.length;i++){
-    if((e.moveCd[i]||0) <= 0){ return e.moves[i]; }
-  }
-  return e.moves[0];
-}
 async function enemyPhase(){
-  const b = G.battle; if(!b || b.over) return;
+  const b = G.battle; if(!b || b.over || b.deadHandled) return;   // v5.18 — 반사·반격으로 이미 쓰러뜨린 적이면 적 턴을 진행하지 않는다
   b.ownTurn = false;
   b.phase = 'enemy';
   b.warpChain = 0;                 // 적이 행동하면 비틀린 시간 연속 추가 행동 카운트 초기화
   updateBattleHud();
   await wait(220);
-  if(G.battle!==b || b.over) return;
+  if(G.battle!==b || b.over || b.deadHandled) return;
   const e = b.e;
   const dotMul = (b.poisonMaster ? 2 : 1) * (1 + (b.venomBoost||0));   // 독의 달인 × v5.16 맹독의 샘(중독·출혈 지속 피해 증가)
   // 적 DoT
@@ -2148,30 +2152,37 @@ async function enemyPhase(){
     fxNum('기절', 'block', 'foe', 0, -6);
     await wait(220);
   } else {
-    const mi = e.moves.findIndex((m,i)=>(e.moveCd[i]||0)<=0);
-    const idx = mi>=0? mi : 0;
+    /* v5.18 — 적 기술 순환 복구: data.js의 moves에는 cd가 없어 예전엔 moveCd가 항상 0 → 모든 적이 1번 기술만 사용했다.
+       이제 기술마다 cd(없으면 moves.length−1)만큼 대기한 뒤 다음 순번 기술로 넘어가 1→2→3…이 고루 돈다. */
+    let idx = e.moves.findIndex((m,i)=>(e.moveCd[i]||0)<=0);
+    if(idx < 0){ let low = Infinity; for(let i=0;i<e.moveCd.length;i++){ if((e.moveCd[i]||0) < low){ low = e.moveCd[i]||0; idx = i; } } }
+    if(idx < 0) idx = 0;
     const mv = e.moves[idx];
-    if((mv.cd||0)>0) e.moveCd[idx] = b.tempest ? 1 : (mv.cd + 1);   // 폭풍우 — 적의 대기 시간도 최대 1
+    const mvCd = (mv.cd != null) ? mv.cd : Math.max(0, e.moves.length - 1);
+    e.moveCd[idx] = b.tempest ? 1 : (mvCd + 1);   // 폭풍우 — 적의 대기 시간도 최대 1
     if(mv.pwr>0){
       const heavyMv = (mv.pwr||0) >= 200, petrMv = !!(mv.fx && mv.fx.petrify);
       if(heavyMv || petrMv){
         dangerBeat(heavyMv? '치명 강타' : '석화', heavyMv? `${b.dark?'???':e.nm} — <b>${mv.nm}</b>. 치명 강타가 온다.` : `${b.dark?'???':e.nm} — <b>${mv.nm}</b>. 시선이 나를 붙잡는다. (석화)`, 160);
         await wait(170);
-        if(b.over || G.battle!==b) return;
+        if(b.over || b.deadHandled || G.battle!==b) return;
       }
       blog(`${b.dark?'???':e.nm} — <b>${mv.nm}</b>`, 'enemy');
-      if(typeof fxEnemyStart === 'function'){ fxEnemyStart(mv, e); await wait(110); if(b.over || G.battle!==b) return; }
+      if(typeof fxEnemyStart === 'function'){ fxEnemyStart(mv, e); await wait(110); if(b.over || b.deadHandled || G.battle!==b) return; }
       const hits = mv.hits||1;
+      b.enemyDealt = 0;                 // v5.18 — 이번 기술로 플레이어에게 실제 가한 HP 피해 누적(적 흡혈용)
       for(let h=0; h<hits; h++){
-        if(b.over || G.battle!==b) return;
+        if(b.over || b.deadHandled || G.battle!==b) return;
         const stop = enemyStrike(mv);
         await wait(230);
+        /* v5.18 — 반사·반격·거울로 적이 이미 쓰러졌으면(deadHandled) 죽은 적의 fx·DoT·추가 턴을 실행하지 않고 완전히 빠져나간다 */
+        if(G.battle!==b || b.over || b.deadHandled) return;
         if(stop) break;
       }
     } else {
       blog(`${b.dark?'???':e.nm} — ${mv.nm}`, 'enemy');
     }
-    if(!b.over){
+    if(!b.over && !b.deadHandled){
       const fx = mv.fx||{};
       const ail = !!(fx.poison || fx.bleed || fx.petrify || fx.stun || fx.atkDown);
       if(b.bloodArmor && ail){
@@ -2194,23 +2205,39 @@ async function enemyPhase(){
         const heal = Math.min(e.hpMax - e.hp, Math.round(e.hpMax * fx.healPct));
         e.hp += heal; if(heal>0){ fxNum('+'+heal, 'heal', 'foe'); blog(`${b.dark?'???':e.nm} — ${heal} 회복`, 'sys'); }
       }
+      /* v5.18 — 적 기술 fx.lifesteal 구현: 이번 기술로 실제 가한 HP 피해만큼 적이 회복(박쥐·구울·망령 군주 등) */
+      if(fx.lifesteal && e.hp>0 && e.hp<e.hpMax){
+        const dealt = Math.max(0, b.enemyDealt||0);
+        if(dealt > 0){
+          const heal = Math.min(e.hpMax - e.hp, Math.max(1, Math.round(dealt * fx.lifesteal)));
+          if(heal > 0){ e.hp += heal; fxNum('+'+heal, 'heal', 'foe'); blog(`${b.dark?'???':e.nm} — 흡혈로 ${heal} 회복`, 'sys'); }
+        }
+      }
+      /* v5.18 — 적 기술 fx.defDown 구현: 플레이어의 방어력을 일정 턴 감소(몰락한 성기사왕 「성역 파괴」) */
+      if(fx.defDown){
+        const ddn = clamp(fx.defDown, 0, 0.9);
+        b.buffs.defDown = Math.max(b.buffs.defDown||0, ddn); b.buffs.defDownT = Math.max(b.buffs.defDownT||0, fx.buffTurns||2);
+        fxNum('방어 −'+Math.round(ddn*100)+'%', 'block', 'me', 0, 10);
+        blog(`${b.dark?'???':e.nm} — 방어 −${Math.round(ddn*100)}% (${fx.buffTurns||2}턴)`, 'warn');
+      }
       updateBattleHud();
     }
   }
-  if(b.over || G.battle!==b) return;
+  if(b.over || b.deadHandled || G.battle!==b) return;
   // 적 재생
   if(e.regen>0 && e.hp>0 && e.hp<e.hpMax){
     const h = Math.min(e.hpMax-e.hp, Math.round(e.hpMax*e.regen));
     e.hp += h; if(h>0){ fxNum('+'+h, 'heal', 'foe'); }
   }
   await wait(140);
-  if(G.battle!==b || b.over) return;
-  // ── 라운드 종료: 플레이어 DoT·화상
+  if(G.battle!==b || b.over || b.deadHandled) return;
+  // ── 라운드 종료: 플레이어 DoT·화상 (v5.18 — 화상과 같은 방식으로 받는 피해 감소 dmgRed · 증가 dmgTaken을 모두 적용)
   if(b.status.stun>0){ /* 턴 스킵은 아래에서 */ }
   if(b.status.poison>0){
-    const dmg = Math.round(b.status.poison * poisonUnit(G.run.floor));
+    const raw = Math.round(b.status.poison * poisonUnit(G.run.floor));
+    const dmg = Math.max(1, Math.round(b.status.poison * poisonUnit(G.run.floor) * (1 - (b.dmgRed||0)) * (1 + (b.dmgTaken||0))));
     if(b.unholyBlood){                       // 부정한 피 — 중독 피해 대신 HP 회복
-      const h = healPlayer(dmg);
+      const h = healPlayer(raw);
       fxNum('+'+h, 'heal', 'me', 0, 10); blog(`부정한 피 — 중독 대신 HP ${h} 회복`, 'sys');
       b.status.poison--; SFX.poison(); updateBattleHud();
       await wait(150);
@@ -2224,14 +2251,14 @@ async function enemyPhase(){
     }
   }
   if(b.status.bleed>0){
-    const dmg = Math.round(b.status.bleed * bleedUnit(G.run.floor));
+    const dmg = Math.max(1, Math.round(b.status.bleed * bleedUnit(G.run.floor) * (1 - (b.dmgRed||0)) * (1 + (b.dmgTaken||0))));
     fxNum(dmg, 'poison', 'me', 0, 10); blog(`출혈 — ${dmg} 피해`, 'sys'); b.status.bleed--;
     const dead = hitPlayerRaw(dmg, {reason:'출혈'});
     if(dead) return;
     await wait(150);
   }
   if(b.flame && !b.statusImmune){
-    const dmg = Math.max(1, Math.round(b.hpMax*0.04*(1-b.dmgRed)));
+    const dmg = Math.max(1, Math.round(b.hpMax*0.04*(1-b.dmgRed)*(1+(b.dmgTaken||0))));
     fxNum(dmg, 'dmg', 'me', 0, 12); blog(`화상 — ${dmg} 피해`, 'sys');
     const dead = hitPlayerRaw(dmg, {reason:'화상'});
     if(dead) return;
@@ -2245,6 +2272,7 @@ async function enemyPhase(){
   const bf = b.buffs;
   if(bf.atkUpT>0) bf.atkUpT--; if(bf.reflectT>0) bf.reflectT--; if(bf.evadeT>0) bf.evadeT--;
   if(bf.critAddT>0) bf.critAddT--; if(bf.trackT>0) bf.trackT--; if(bf.atkDownT>0) bf.atkDownT--;
+  if(bf.defDownT>0) bf.defDownT--;
   if(b.immortalRageT>0) b.immortalRageT--;
   for(let k=0;k<e.moveCd.length;k++) if(e.moveCd[k]>0) e.moveCd[k]--;
   if(e.buffAtkT>0){ e.buffAtkT--; if(e.buffAtkT<=0) e.buffAtk = 0; }
@@ -2298,7 +2326,7 @@ async function enemyPhase(){
     b.status.stun = 0;
     blog(`${G.run.nm} — 몸이 굳어 움직이지 못했다.`, 'sys');
     await wait(380);
-    if(G.battle!==b || b.over) return;
+    if(G.battle!==b || b.over || b.deadHandled) return;
     b.busy = true;
     await enemyPhase();
     return;
@@ -2320,7 +2348,9 @@ function enemyStrike(mv){
   /* 적 약화(atkDownT) — 플레이어 스킬(분쇄 강타 등)이 건 디버프가 적 공격력을 실제로 낮춘다 (최대 −70%) */
   const eWeak = (e.status && e.status.atkDownT > 0) ? clamp(e.status.atkDown || 0, 0, 0.7) : 0;
   let base = e.atk * ((mv.pwr||100)/100) * (1 + (e.buffAtk||0)) * (1 - eWeak) * rand(0.9,1.1);
-  let dmg = base * 100/(100 + Math.max(0, b.stats.def));
+  /* v5.18 — 적 기술 defDown(성역 파괴 등): 플레이어 방어력 감소 디버프 반영 */
+  const pdef = Math.max(0, (b.stats.def||0) * (1 - ((b.buffs && b.buffs.defDownT>0) ? clamp(b.buffs.defDown||0, 0, 0.9) : 0)));
+  let dmg = base * 100/(100 + pdef);
   dmg *= (1 - b.dmgRed) * (1 + (b.dmgTaken||0));
   dmg = Math.max(1, Math.round(dmg));
   if(b.majesty) dmg = Math.max(1, Math.round(dmg * 0.5));   // 위엄 — 적에게 받는 피해 절반
@@ -2342,7 +2372,10 @@ function enemyStrike(mv){
     spawnSparks('me', 6, '#ff6a5a');
     SFX.hit();
     const ref = b.reflectBase + (b.buffs.reflectT>0? b.buffs.reflect : 0);
+    const hpBeforeEv = Math.max(0, b.hp);
     const dead = hitPlayerRaw(dmg, {reason: mv.nm || '일반 공격', isCrit: false});
+    /* v5.18 — 실제 가한 HP 피해 기록(적 기술 fx.lifesteal 계산용) */
+    b.enemyDealt = (b.enemyDealt||0) + Math.max(0, Math.round(hpBeforeEv - Math.max(0, b.hp)));
     /* 거울 — 적에게 받은 직접 피해의 35%를 적에게 돌려준다 */
     if(!dead && b.mirror && e.hp>0 && dmg>0 && !b.over){
       const mr = Math.max(1, Math.round(dmg * 0.35));
@@ -2757,6 +2790,8 @@ function bestSkillIdx(){
       if(f.execute) sc *= 1 + (1-e.hp/Math.max(1,e.hpMax))*0.6;
       if(sk.first) sc += 25;
     }
+    /* v5.18 — 장기전 자동 고착 방지: 30턴을 넘긴 전투에서는 회복·방벽(비공격)보다 공격 스킬을 우선해 자동 전투가 제자리걸음하지 않게 한다 */
+    if(b.turn >= 24 && (sk.pwr === 0 || f.healPct)) sc *= 0.15;
     if(sc > bestScore && sc > 0){ bestScore = sc; best = i; }
   }
   return best;
@@ -2838,15 +2873,34 @@ function skillStatRef(){
   const j = DATA.JOB_MAP[G.selJob] || DATA.JOBS[0];
   return {str:j.st.str, dex:j.st.dex, int:j.st.int, fai:j.st.fai, def:j.def, hpMax:j.hp, crit:r1(5+j.st.dex*0.12)};
 }
+/* v5.18 — 스킬 레벨 스케일(fx) 계산: 실제 시전(resolvePlayerSkill) · 점수(evalSkillParts) · 모든 UI 문구가 이 함수 하나를 쓴다.
+   · 회복 healPct +5%p/Lv (기존 규칙) · 보호막 shieldPct +2%p/Lv
+   · 반사 reflect +4%p/Lv · 회피 evade +4%p/Lv
+   · 위력(pwr)이 없는 버프형의 공세 buffAtk +5%p/Lv
+   · 위력(pwr)이 없는 방어형의 방벽 barrier +1은 Lv.3·Lv.5마다 — Lv.1~5에서 아무 변화가 없던 8종(blessWall·arcane·shadow·scales·sanctuary·grace·reflectPlate·valkshield)이 자란다 */
+function skillFxAt(sk, lv){
+  const base = sk.fx || {};
+  const o = Object.assign({}, base);
+  const k = Math.max(0, (lv||1) - 1);
+  if(!k) return o;
+  const pwr = sk.pwr || 0;
+  if(o.healPct) o.healPct = o.healPct + 0.05*k;
+  if(o.shieldPct) o.shieldPct = Math.round((o.shieldPct + 0.02*k)*1000)/1000;
+  if(o.reflect) o.reflect = Math.round((o.reflect + 0.04*k)*1000)/1000;
+  if(o.evade) o.evade = Math.round((o.evade + 0.04*k)*1000)/1000;
+  if(!pwr && o.buffAtk) o.buffAtk = Math.round((o.buffAtk + 0.05*k)*1000)/1000;
+  if(!pwr && o.barrier) o.barrier = o.barrier + Math.floor(k/2);
+  return o;
+}
 function skillNumbers(id, lv){
   lv = lv||1;
-  const sk = DATA.SKILLS[id]; const f = sk.fx||{}; const st = skillStatRef();
+  const sk = DATA.SKILLS[id]; const f = skillFxAt(sk, lv); const st = skillStatRef();
   const floor = G.run? G.run.floor : 1;
   const m = 1 + 0.25*(lv-1);
   const stat = st[sk.st]||0;
   const hits = sk.hits||1;
   const perHit = Math.round(stat * (sk.pwr||0)/100 * m);
-  const healPct = f.healPct? f.healPct + (lv>1? 0.05*(lv-1) : 0) : 0;
+  const healPct = f.healPct||0;
   return {
     stat, m, hits, perHit, total: perHit*hits,
     healPct, heal: f.healPct? Math.round(st.hpMax*healPct) : 0,
@@ -2857,8 +2911,8 @@ function skillNumbers(id, lv){
     hpMax: st.hpMax, floor
   };
 }
-function skillTagsArr(sk){
-  const f = sk.fx||{}; const t = [];
+function skillTagsArr(sk, lv){
+  const f = skillFxAt(sk, lv||1); const t = [];
   if(sk.hits>1) t.push(sk.hits+'연타');
   if(sk.first) t.push('선제');
   if(f.pierce) t.push('관통');
@@ -2913,24 +2967,21 @@ function _evalEnemyHit(st, floor){
   const eAtk = 8.5 * btScale(Math.max(1, floor));   // v5 곡선의 일반 마물 평균 공격력
   return eAtk * 100/(100 + Math.max(0, st.def||0));
 }
-/* 현재 스킬 5칸의 턴당 직접 피해 평균 — 공세·치명 같은 버프 효과의 기준값 */
+/* v5.18 — 기준 턴딜 레퍼런스: 지금 장착한 5스킬이 아니라 '기준 영웅의 대표 5스킬'로 고정한다.
+   (예전엔 장착 스킬 평균에 의존해 전사 기본 5스킬에서 U 신들의 황혼 < S 연속 베기 같은 로드아웃 역전이 생겼다.)
+   — 공세·치명·방어↓ 같은 버프류 효과의 가치를 재는 지표일 뿐, 점수는 어느 직업/로드아웃에서도 같은 기준으로 매긴다. */
+const HERO_REF_SKILLS = ['smash','fireball','bolt','combo','smite'];
 function heroTurnDmgRef(st, floor){
-  let list = null;
-  if(G.run && G.run.skills) list = G.run.skills.map(s=>({sk:DATA.SKILLS[s.id], lv:s.lv}));
-  if(!list || !list.length){
-    const j = DATA.JOB_MAP[G.selJob] || DATA.JOBS[0];
-    list = j.skills.map(id=>({sk:DATA.SKILLS[id], lv:1}));
-  }
   let sum = 0, n = 0;
-  for(const x of list){
-    const sk = x.sk; if(!sk || !(sk.pwr>0)) continue;
-    const f = sk.fx||{}; const m = 1 + 0.25*((x.lv||1)-1);
+  for(const id of HERO_REF_SKILLS){
+    const sk = DATA.SKILLS[id]; if(!sk || !(sk.pwr>0)) continue;
+    const f = sk.fx||{};
     const avgDef = 12 + floor*0.35;
     const defEff = f.pierce? avgDef*0.5 : avgDef;
     const mit = 100/(100 + Math.max(0, defEff));
     const critF = 1 + clamp(st.crit||0, 0, 100)/100*0.8;
     const hitRate = f.track? 1 : 0.93;
-    let d = (st[sk.st]||0) * (sk.pwr||0)/100 * m * critF * mit * (sk.hits||1) * hitRate;
+    let d = (st[sk.st]||0) * (sk.pwr||0)/100 * critF * mit * (sk.hits||1) * hitRate;
     if(f.execute) d *= 1.28;
     sum += d / ((sk.cd||0)+1); n++;
   }
@@ -2939,7 +2990,7 @@ function heroTurnDmgRef(st, floor){
 function evalSkillParts(id, lv){
   const sk = DATA.SKILLS[id]; if(!sk) return null;
   lv = lv || 1;
-  const f = sk.fx || {};
+  const f = skillFxAt(sk, lv);     // v5.18 — 레벨 스케일 fx 기준(시전·UI와 같은 함수)
   const st = skillStatRef();
   const floor = (G.run && G.run.floor) ? G.run.floor : 1;
   const m = 1 + 0.25*(lv-1);
@@ -2960,7 +3011,7 @@ function evalSkillParts(id, lv){
 
   const eff = {}; let effSum = 0;
   const add = (k, v)=>{ v = _evalFinite(v); if(v){ eff[k] = (eff[k]||0) + v; effSum += v; } };
-  if(f.healPct) add('heal', (st.hpMax||0) * (f.healPct + (lv>1? 0.05*(lv-1):0)));
+  if(f.healPct) add('heal', (st.hpMax||0) * f.healPct);
   if(f.shieldPct) add('shield', (st.hpMax||0) * f.shieldPct * 0.9);
   if(f.barrier) add('barrier', f.barrier * eHit);
   if(f.lifesteal) add('lifesteal', dmgCast * f.lifesteal);
@@ -3037,23 +3088,23 @@ function rarBadgeHtml(rar, cls){
   const k = rar>=4? 'U' : (rar===3? 'S' : rar===2? 'A' : rar===1? 'B' : 'C');
   return `<span class="tierBadge tier-${k}${cls? ' '+cls:''}">${R.nm} <i class="tierStar">${R.star}</i></span>`;
 }
-function skillExplain(sk, num){
-  const f = sk.fx||{}; const L = [];
+function skillExplain(sk, num, lv){
+  const f = skillFxAt(sk, lv||1); const L = [];
   if(sk.first) L.push('선제(턴 미소모) — 턴을 넘기지 않고 바로 쓴다. 한 턴에 최대 2회.');
   if(f.pierce) L.push('관통 — 적의 방벽·보호막을 무시하고 적 방어를 절반(50%)만 적용한다.');
   if(f.track) L.push('추적 — 적의 회피를 무시한다(명중률 계산에서 적 회피를 빼고 계산).');
   if(f.execute) L.push('처형 — 적이 잃은 HP 비율에 비례해 피해가 최대 +80%까지 커진다.');
   if(f.lifesteal) L.push(`흡혈 ${Math.round(f.lifesteal*100)}% — 가한 피해의 ${Math.round(f.lifesteal*100)}%만큼 내 HP를 회복한다.`);
   if(f.healPct) L.push(`HP 회복 — 최대 HP의 ${Math.round(num.healPct*100)}%만큼 즉시 회복한다(약 ${fmt(num.heal)}). 레벨이 오를 때마다 +5%p.`);
-  if(f.shieldPct) L.push(`보호막 — 최대 HP의 ${Math.round(f.shieldPct*100)}%만큼 보호막을 얻는다(약 ${fmt(num.shield)}). 보호막은 피해를 먼저 흡수하고 전투가 끝나면 사라진다.`);
-  if(f.barrier) L.push(`방벽 +${f.barrier} — 적의 공격 ${f.barrier}회를 피해 없이 완전히 막아낸다. 단말마 폭발도 1회 막는다.`);
+  if(f.shieldPct) L.push(`보호막 — 최대 HP의 ${Math.round(f.shieldPct*100)}%만큼 보호막을 얻는다(약 ${fmt(num.shield)}). 보호막은 피해를 먼저 흡수하고 전투가 끝나면 사라진다. 레벨이 오를 때마다 +2%p.`);
+  if(f.barrier) L.push(`방벽 +${f.barrier} — 적의 공격 ${f.barrier}회를 피해 없이 완전히 막아낸다. 단말마 폭발도 1회 막는다.${sk.pwr? '' : ' (위력 없는 방어형은 Lv.3·Lv.5에 방벽 +1)'}`);
   if(f.poison) L.push(`중독 ${f.poison}중첩 — 적이 매 턴 중첩×${Math.round(poisonUnit(num.floor))} 피해(약 ${fmt(num.poisonDmg)})를 받고 중첩이 1씩 준다.`);
   if(f.bleed) L.push(`출혈 ${f.bleed}중첩 — 적이 매 턴 중첩×${Math.round(bleedUnit(num.floor))} 피해(약 ${fmt(num.bleedDmg)})를 받고 중첩이 1씩 준다.`);
   if(f.petrify) L.push(`석화 ${f.petrify} — 적에게 석화를 ${f.petrify}중첩 쌓는다. 3중첩이 되면 1턴 기절하고 석화가 초기화된다.`);
   if(f.stun) L.push(`기절 ${Math.round(f.stun*100)}% — 적중하면 적이 다음 턴 행동하지 못한다.`);
-  if(f.buffAtk) L.push(`공세 +${Math.round(f.buffAtk*100)}% — ${f.buffTurns||3}턴 동안 내 스킬 피해가 ${Math.round(f.buffAtk*100)}% 증가한다.`);
-  if(f.reflect) L.push(`반사 +${Math.round(f.reflect*100)}% — ${f.buffTurns||2}턴 동안 적에게 받은 피해의 ${Math.round(f.reflect*100)}%를 되돌려준다.`);
-  if(f.evade) L.push(`회피 +${Math.round(f.evade*100)}% — ${f.buffTurns||2}턴 동안 적 공격을 ${Math.round(f.evade*100)}% 확률로 피한다.`);
+  if(f.buffAtk) L.push(`공세 +${Math.round(f.buffAtk*100)}% — ${f.buffTurns||3}턴 동안 내 스킬 피해가 ${Math.round(f.buffAtk*100)}% 증가한다.${sk.pwr? '' : ' 레벨이 오를 때마다 +5%p.'}`);
+  if(f.reflect) L.push(`반사 +${Math.round(f.reflect*100)}% — ${f.buffTurns||2}턴 동안 적에게 받은 피해의 ${Math.round(f.reflect*100)}%를 되돌려준다. 레벨이 오를 때마다 +4%p.`);
+  if(f.evade) L.push(`회피 +${Math.round(f.evade*100)}% — ${f.buffTurns||2}턴 동안 적 공격을 ${Math.round(f.evade*100)}% 확률로 피한다. 레벨이 오를 때마다 +4%p.`);
   if(f.critAdd) L.push(`치명타 +${Math.round(f.critAdd*100)}% — ${f.buffTurns||3}턴 동안 치명타 확률이 ${Math.round(f.critAdd*100)}%p 오른다.`);
   if(f.defDown) L.push(`적 방어 −${Math.round(f.defDown*100)}% — ${f.buffTurns||3}턴 동안 적 방어력이 ${Math.round(f.defDown*100)}% 줄어든다.`);
   if(f.atkDown) L.push(`적 약화 −${Math.round(f.atkDown*100)}% — ${f.buffTurns||3}턴 동안 적의 공격 피해가 ${Math.round(f.atkDown*100)}% 줄어든다.`);
@@ -3064,6 +3115,7 @@ function skillDetailHtml(id, lv, opts){
   const sk = DATA.SKILLS[id]; if(!sk) return '';
   lv = lv||1;
   const el = DATA.ELS[sk.el]; const num = skillNumbers(id, lv);
+  const sf = skillFxAt(sk, lv);       // v5.18 — 레벨 스케일된 fx(보호막·반사·회피·공세·방벽)
   const T = DATA.tierOf(sk); const ev = evalSkillParts(id, lv);
   const cur = (opts.slot!=null && G.run)? G.run.skills[opts.slot] : null;
   const sealed = !!(G.battle && opts.slot!=null && G.battle.seals && G.battle.seals.includes(opts.slot));
@@ -3071,23 +3123,23 @@ function skillDetailHtml(id, lv, opts){
   if(sk.pwr>0){
     rows.push(['1회 피해', `<b>약 ${fmt(num.perHit)}</b>`, `${DATA.STATS[sk.st].nm} ${Math.round(num.stat)} × ${Math.round(sk.pwr*num.m)}%` + (num.hits>1? ` · ${num.hits}연타 합계 약 ${fmt(num.total)}` : '')]);
   }
-  if(sk.fx && sk.fx.healPct) rows.push(['HP 회복', `<b>약 ${fmt(num.heal)}</b>`, `최대 HP ${fmt(num.hpMax)}의 ${Math.round(num.healPct*100)}%`]);
-  if(sk.fx && sk.fx.shieldPct) rows.push(['보호막', `<b>약 ${fmt(num.shield)}</b>`, `최대 HP의 ${Math.round(sk.fx.shieldPct*100)}%`]);
+  if(sf.healPct) rows.push(['HP 회복', `<b>약 ${fmt(num.heal)}</b>`, `최대 HP ${fmt(num.hpMax)}의 ${Math.round(num.healPct*100)}%`]);
+  if(sf.shieldPct) rows.push(['보호막', `<b>약 ${fmt(num.shield)}</b>`, `최대 HP의 ${Math.round(sf.shieldPct*100)}%`]);
   if(num.barrier) rows.push(['방벽', `<b>+${num.barrier}</b>`, `적 공격 ${num.barrier}회 무효`]);
-  if(num.poisonDmg) rows.push(['중독 피해', `턴당 <b>약 ${fmt(num.poisonDmg)}</b>`, `${sk.fx.poison}중첩 기준 · 현재 ${num.floor}층`]);
-  if(num.bleedDmg) rows.push(['출혈 피해', `턴당 <b>약 ${fmt(num.bleedDmg)}</b>`, `${sk.fx.bleed}중첩 기준 · 현재 ${num.floor}층`]);
-  if(sk.fx && sk.fx.lifesteal) rows.push(['흡혈', `<b>${Math.round(sk.fx.lifesteal*100)}%</b>`, '가한 피해의 비율만큼 HP 회복']);
-  if(sk.fx && sk.fx.buffAtk) rows.push(['공세', `<b>+${Math.round(sk.fx.buffAtk*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속`]);
-  if(sk.fx && sk.fx.reflect) rows.push(['반사', `<b>+${Math.round(sk.fx.reflect*100)}%</b>`, `${sk.fx.buffTurns||2}턴 지속`]);
-  if(sk.fx && sk.fx.evade) rows.push(['회피', `<b>+${Math.round(sk.fx.evade*100)}%</b>`, `${sk.fx.buffTurns||2}턴 지속`]);
-  if(sk.fx && sk.fx.critAdd) rows.push(['치명타', `<b>+${Math.round(sk.fx.critAdd*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속`]);
-  if(sk.fx && sk.fx.defDown) rows.push(['적 방어', `<b>−${Math.round(sk.fx.defDown*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속`]);
-  if(sk.fx && sk.fx.atkDown) rows.push(['적 약화', `<b>−${Math.round(sk.fx.atkDown*100)}%</b>`, `${sk.fx.buffTurns||3}턴 지속 · 적 공격력 감소`]);
-  if(sk.fx && sk.fx.stun) rows.push(['기절 확률', `<b>${Math.round(sk.fx.stun*100)}%</b>`, '적중 시 적 1턴 행동 불가']);
-  if(sk.fx && sk.fx.petrify) rows.push(['석화', `<b>${sk.fx.petrify}중첩</b>`, '3중첩 시 1턴 기절']);
+  if(num.poisonDmg) rows.push(['중독 피해', `턴당 <b>약 ${fmt(num.poisonDmg)}</b>`, `${sf.poison}중첩 기준 · 현재 ${num.floor}층`]);
+  if(num.bleedDmg) rows.push(['출혈 피해', `턴당 <b>약 ${fmt(num.bleedDmg)}</b>`, `${sf.bleed}중첩 기준 · 현재 ${num.floor}층`]);
+  if(sf.lifesteal) rows.push(['흡혈', `<b>${Math.round(sf.lifesteal*100)}%</b>`, '가한 피해의 비율만큼 HP 회복']);
+  if(sf.buffAtk) rows.push(['공세', `<b>+${Math.round(sf.buffAtk*100)}%</b>`, `${sf.buffTurns||3}턴 지속`]);
+  if(sf.reflect) rows.push(['반사', `<b>+${Math.round(sf.reflect*100)}%</b>`, `${sf.buffTurns||2}턴 지속`]);
+  if(sf.evade) rows.push(['회피', `<b>+${Math.round(sf.evade*100)}%</b>`, `${sf.buffTurns||2}턴 지속`]);
+  if(sf.critAdd) rows.push(['치명타', `<b>+${Math.round(sf.critAdd*100)}%</b>`, `${sf.buffTurns||3}턴 지속`]);
+  if(sf.defDown) rows.push(['적 방어', `<b>−${Math.round(sf.defDown*100)}%</b>`, `${sf.buffTurns||3}턴 지속`]);
+  if(sf.atkDown) rows.push(['적 약화', `<b>−${Math.round(sf.atkDown*100)}%</b>`, `${sf.buffTurns||3}턴 지속 · 적 공격력 감소`]);
+  if(sf.stun) rows.push(['기절 확률', `<b>${Math.round(sf.stun*100)}%</b>`, '적중 시 적 1턴 행동 불가']);
+  if(sf.petrify) rows.push(['석화', `<b>${sf.petrify}중첩</b>`, '3중첩 시 1턴 기절']);
   const rowsHtml = rows.map(r=>`<div class="dstatRow"><span>${r[0]}</span><b>${r[1]}</b><em>${r[2]}</em></div>`).join('');
-  const explain = skillExplain(sk, num);
-  const chips = skillTagsArr(sk).map(t=>kwChip(t, null, 'dtTag')).join('');
+  const explain = skillExplain(sk, num, lv);
+  const chips = skillTagsArr(sk, lv).map(t=>kwChip(t, null, 'dtTag')).join('');
   let cdLine = `기본 쿨타임 ${sk.cd}턴`;
   if(G.battle && G.battle.mods && G.battle.mods.flood) cdLine += ' · 수몰 적용 중(전투 시작 시 +1~2턴)';
   if(G.battle && G.battle.cdCut) cdLine += ` · 룬 효과 −${G.battle.cdCut}턴`;
@@ -3098,11 +3150,16 @@ function skillDetailHtml(id, lv, opts){
   }
   let nextHtml = '';
   if(lv < 5){
-    const nx = skillNumbers(id, lv+1); const nl = [];
+    const nx = skillNumbers(id, lv+1); const nf = skillFxAt(sk, lv+1); const nl = [];
     if(sk.pwr>0) nl.push(`피해 ${Math.round(sk.pwr*num.m)}% → <b>${Math.round(sk.pwr*nx.m)}%</b> (1회 약 ${fmt(num.perHit)} → <b>${fmt(nx.perHit)}</b>${num.hits>1? ' ×'+num.hits:''})`);
-    if(sk.fx && sk.fx.healPct) nl.push(`회복 ${Math.round(num.healPct*100)}% → <b>${Math.round(nx.healPct*100)}%</b> (약 ${fmt(num.heal)} → <b>${fmt(nx.heal)}</b>)`);
+    if(sf.healPct) nl.push(`회복 ${Math.round(sf.healPct*100)}% → <b>${Math.round(nf.healPct*100)}%</b> (약 ${fmt(num.heal)} → <b>${fmt(nx.heal)}</b>)`);
+    if(sf.shieldPct) nl.push(`보호막 ${Math.round(sf.shieldPct*100)}% → <b>${Math.round(nf.shieldPct*100)}%</b> (약 ${fmt(num.shield)} → <b>${fmt(nx.shield)}</b>)`);
+    if(sf.reflect) nl.push(`반사 ${Math.round(sf.reflect*100)}% → <b>${Math.round(nf.reflect*100)}%</b>`);
+    if(sf.evade) nl.push(`회피 ${Math.round(sf.evade*100)}% → <b>${Math.round(nf.evade*100)}%</b>`);
+    if(sf.buffAtk && nf.buffAtk !== sf.buffAtk) nl.push(`공세 ${Math.round(sf.buffAtk*100)}% → <b>${Math.round(nf.buffAtk*100)}%</b>`);
+    if(nf.barrier !== sf.barrier) nl.push(`방벽 +${sf.barrier} → <b>+${nf.barrier}</b>`);
     if(!nl.length) nl.push('위력·회복 수치는 그대로이고 쿨타임·효과도 변하지 않는다.');
-    nextHtml = `<div class="detailSec"><h4>다음 강화 — Lv.${lv+1} (위력 +25%)</h4><ul class="fxList">${nl.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
+    nextHtml = `<div class="detailSec"><h4>다음 강화 — Lv.${lv+1}${sk.pwr>0? ' (위력 +25%)' : ' (효과 강화)'}</h4><ul class="fxList">${nl.map(x=>`<li>${x}</li>`).join('')}</ul></div>`;
   } else {
     nextHtml = `<div class="detailSec"><h4>다음 강화</h4><p class="dnote">이미 최대 강화(Lv.5)다.</p></div>`;
   }
@@ -3138,7 +3195,7 @@ function skillDetailHtml(id, lv, opts){
 function uniqExplain(u){
   if(!u) return '';
   const v = u.v;
-  if(u.k==='limitBreak') return '피해·체력 상한을 9,999에서 99,999로 넓힌다. 이 장비를 끼는 동안 모든 공격 피해와 HP 상한이 99,999가 된다.';
+  if(u.k==='limitBreak') return '피해·체력 상한을 9,999 → 99,999로 넓힌다. 41층·Lv.40+에는 999,999, 81층·Lv.80+에는 9,999,999까지 열린다. 이 장비를 끼는 동안 모든 공격 피해와 HP 상한이 그 단계까지 오른다.';
   if(u.k==='lifesteal') return `가한 피해의 ${v}%만큼 HP를 회복한다. 모든 공격 스킬에 항상 적용된다.`;
   if(u.k==='reflect') return `적에게 받은 피해의 ${v}%를 적에게 그대로 되돌려준다. 항상 적용된다.`;
   if(u.k==='barrier') return `전투 시작 시 방벽 +${v}. 방벽 1개는 적의 공격 1회를 피해 없이 완전히 막는다(단말마도 1회 막는다).`;
@@ -3170,7 +3227,16 @@ function uniqExplain(u){
   if(u.k==='stormSlash') return '적에게 피해를 입힐 때마다 적의 방어 감소가 10%씩 누적된다(최대 60%). 방어 감소는 3턴간 유지된다.';
   if(u.k==='poisonMaster') return '적에게 주는 중독·출혈 지속 피해가 두 배가 된다.';
   if(u.k==='vigorous') return 'HP가 35% 이하로 떨어졌을 때 스킬을 쓰면 전투당 1회 HP를 최대치까지 완전히 회복한다.';
-  if(u.k==='tsunami') return '쿨다운 5 이상인 스킬(시전 쿨다운 기준 — 파멸의 일격·마력 폭주·축복의 방벽·그림자 회피·성역 전개 등)을 쓰면 공격력 150%의 방어 무시 추가 일격이 터진다.';
+  if(u.k==='tsunami') return '쿨다운 3 이상인 스킬(파멸의 일격·마력 폭주·성역 전개·축복의 방벽·그림자 회피 등)을 쓰면 공격력 150%의 방어 무시 추가 일격이 터진다.';
+  /* ── 룰 파괴 고유 8종 해설 (v5.18 — 빈 칸으로 나오던 8종 추가) ── */
+  if(u.k==='eternalDark') return '어둠 방의 페널티(명중 −20%·적 정보 은폐)를 무시하고, 다른 장비 고유 효과의 수치를 2배로 각인하며, 주는 피해가 +20% 오른다.';
+  if(u.k==='dreadnote') return '중독·출혈·석화·기절 상태이상과 화상에 면역이 되고, 전투 시작 시 방벽이 +1 늘어난다.';
+  if(u.k==='omnipotence') return '근력·기량·지능·신앙이 가장 높은 주스탯 하나의 값으로 통일된다 — 모든 스킬이 최고 주스탯으로 계산된다.';
+  if(u.k==='comboStrike') return `공격 스킬을 쓸 때 ${v||35}% 확률로 같은 스킬이 턴을 더 쓰지 않고 한 번 더 발동한다.`;
+  if(u.k==='condemn') return '적의 방벽·보호막을 무시하고 적의 회피도 무시하며, 치명타 확률이 +25%p 오른다.';
+  if(u.k==='timeRift') return '모든 스킬의 쿨다운이 1 줄어든다(최소 0). CD 0 스킬은 매 턴 쓸 수 있고, 가속·현자의 룬과 겹치면 쿨다운 0 폭주가 가능하다.';
+  if(u.k==='vampire') return '가하는 피해의 30%만큼 HP를 회복한다. 초월 치유와 겹치면 넘친 회복이 보호막으로 바뀐다.';
+  if(u.k==='immortal') return '전투당 1회, 치명상을 HP 1로 버티고 되살아나며, 그 다음 턴에 주는 피해가 2배가 된다.';
   /* ── v5-7 신규 패시브 12종 ── */
   if(u.k==='hpBoost') return '모든 최대 HP +% 보너스(장비 %, 실험실, 계약)가 2배로 적용되고, 최대 HP 상한(9,999)을 무시해 최대 10,000,000까지 오른다.';
   if(u.k==='vitality') return '전투 시작 시 방벽이 1개 이상 있으면 방벽 1개를 소모해 그 전투의 최대 HP +25%를 얻는다. 빠른 전투를 이어 가면 최대 8중첩(+200%)까지 쌓이고, 16턴 이상 길어지면 초기화된다.';
@@ -3598,7 +3664,8 @@ function diceHpCost(pct){
   return before - r.hp;
 }
 function diceSouls(n){
-  n = Math.round(n);
+  /* v5.18 — 주사위 방의 영혼석 획득에도 계약·실험실의 soulPct 배율을 적용(잃는 금액은 그대로) */
+  n = (n >= 0) ? Math.round(n * soulGainMul()) : Math.round(n);
   if(n >= 0){ P.souls += n; G.run.souls += n; saveSouls(); return n; }
   const cut = Math.min(P.souls, -n); P.souls -= cut; G.run.souls = Math.max(0, (G.run.souls||0) - cut); saveSouls(); return -cut;
 }
@@ -4130,6 +4197,7 @@ function statusHtml(side){
     if(bf.critAddT>0) out += kwChip(`치명타 +${Math.round(bf.critAdd*100)}% (${bf.critAddT})`, '치명타', 'stChip good');
     if(bf.trackT>0) out += kwChip(`추적 (${bf.trackT})`, '추적', 'stChip good');
     if(bf.atkDownT>0) out += `<span class="stChip bad">약화 −${Math.round(bf.atkDown*100)}% (${bf.atkDownT})</span>`;
+    if(bf.defDownT>0) out += `<span class="stChip bad">방어 −${Math.round(bf.defDown*100)}% (${bf.defDownT})</span>`;
     if(b.reflectBase>0) out += kwChip(`반사 ${Math.round(b.reflectBase*100)}%`, '반사', 'stChip good');
     if(b.lifesteal>0) out += kwChip(`흡혈 ${Math.round(b.lifesteal*100)}%`, '흡혈', 'stChip good');
     if(b.unyielding>0) out += kwChip(`불굴 ${b.unyielding}`, '불굴', 'stChip gold');
@@ -4151,9 +4219,9 @@ function skillBtnHtml(i){
   const s = r.skills[i]; const sk = DATA.SKILLS[s.id];
   const sealed = b.seals.includes(i);
   const cooling = s.cd>0;
-  const el = DATA.ELS[sk.el]; const fx = sk.fx||{}; const T = DATA.tierOf(sk);
+  const el = DATA.ELS[sk.el]; const fx = sk.fx||{}; const sf = skillFxAt(sk, s.lv); const T = DATA.tierOf(sk);
   const dm = 1 + (b.dmgUp||0);
-  const sub = sk.pwr>0 ? Math.round(DATA.skillPow(sk, s.lv)*dm)+'%' : (fx.healPct? '회복 '+Math.round(fx.healPct*100)+'%' : fx.barrier? '방벽+'+fx.barrier : fx.buffAtk? '공세' : '보조');
+  const sub = sk.pwr>0 ? Math.round(DATA.skillPow(sk, s.lv)*dm)+'%' : (sf.healPct? '회복 '+Math.round(sf.healPct*100)+'%' : sf.barrier? '방벽+'+sf.barrier : sf.buffAtk? '공세' : '보조');
   const cdShow = Math.max(0, (sk.cd||0) - (b.cdCut||0));
   return `<div class="skwrap"><button class="skbtn tier-${T.k} ${sealed?'disabled':''} ${cooling&&!sealed?'cooling':''}" style="border-color:${T.col}" data-act="useSkill" data-i="${i}" aria-label="${sk.nm} (${T.nm} ${T.stars}성) 사용">
     <span class="sk-el" style="background:${el.col}"></span>
@@ -4533,7 +4601,7 @@ function skUpRecCalc(){
 /* ── 스킬 픽: 현재 스탯 기준 한 줄 수치 요약 ── */
 function skNumBrief(id, lv){
   const sk = DATA.SKILLS[id]; if(!sk) return '';
-  const num = skillNumbers(id, lv); const f = sk.fx||{}; const P2 = [];
+  const num = skillNumbers(id, lv); const f = skillFxAt(sk, lv||1); const P2 = [];
   if(sk.pwr>0){
     const stNm = DATA.STATS[sk.st].nm; const pct = Math.round(sk.pwr*num.m);
     if(num.hits>1) P2.push(`${num.hits}연타 · 각 ${stNm} ${Math.round(num.stat)}×${pct}% ≈ ${fmt(num.perHit)} · 합계 ${fmt(num.total)}`);
@@ -4549,7 +4617,7 @@ function skNumBrief(id, lv){
 /* ── 스킬 픽: 비교 패널용 수치 행 (양쪽 같은 함수로 만들어 정렬이 맞는다) ── */
 function skCmpRows(id, lv){
   const sk = DATA.SKILLS[id]; if(!sk) return [];
-  const num = skillNumbers(id, lv); const f = sk.fx||{}; const rows = [];
+  const num = skillNumbers(id, lv); const f = skillFxAt(sk, lv||1); const rows = [];
   if(sk.pwr>0){
     const stNm = DATA.STATS[sk.st].nm; const pct = Math.round(sk.pwr*num.m);
     if(num.hits>1) rows.push(['연타 피해', `각 ${fmt(num.perHit)} · 합 ${fmt(num.total)}`, `${num.hits}연타 · ${stNm} ${Math.round(num.stat)}×${pct}%`]);
@@ -4577,8 +4645,8 @@ function skCmpRows(id, lv){
   return rows;
 }
 /* ── 부가 효과 짧은 설명(칸이 좁아 한 줄 설명으로 압축) ── */
-function skFxBrief(sk){
-  const f = sk.fx||{}; const L = [];
+function skFxBrief(sk, lv){
+  const f = skillFxAt(sk, lv||1); const L = [];
   if(sk.first) L.push('선제 — 턴을 넘기지 않고 바로 사용');
   if(f.pierce) L.push('관통 — 적 방벽·보호막을 무시하고 방어 절반만 적용');
   if(f.track) L.push('추적 — 적의 회피를 무시');
@@ -4730,7 +4798,7 @@ function htmlSkillPick(){
       <div class="dupIco" style="filter:drop-shadow(0 0 10px ${T.col})">${ART.skillIcon(sk)}</div>
       <div class="dupTx">
         <div class="dupTop"><h3 style="color:${T.col}">${sk.nm}</h3>${tierBadgeHtml(sk)}<span class="tag" style="border-color:${el.col};color:${el.col}">${el.nm}</span><span class="tag c">CD ${sk.cd}</span></div>
-        <div class="dupLv"><b>Lv.${s.lv}</b> <span class="dupArrow">→</span> <b class="up">Lv.${s.lv+1}</b><em>${i+1}번 칸 · 위력 +25%</em></div>
+        <div class="dupLv"><b>Lv.${s.lv}</b> <span class="dupArrow">→</span> <b class="up">Lv.${s.lv+1}</b><em>${i+1}번 칸 · ${sk.pwr>0? '위력 +25%' : '효과 강화'}</em></div>
       </div>
     </div>
     <div class="skCmp" id="skCmp">
@@ -4738,7 +4806,7 @@ function htmlSkillPick(){
       ${skCmpColHtml(s.id, s.lv+1, {label:'강화 후', cls:'up', upRows, act:'skillInfo', i})}
       <div class="skCmpDelta">${deltaHtml}</div>
     </div>
-    <button class="btn gold block skConfirm rec" data-act="skSlot" data-i="${i}"><span>강화하기 — ${sk.nm} Lv.${s.lv} → Lv.${s.lv+1}</span><small>위력 +25% · 같은 스킬을 한 단계 더 키운다</small></button>
+    <button class="btn gold block skConfirm rec" data-act="skSlot" data-i="${i}"><span>강화하기 — ${sk.nm} Lv.${s.lv} → Lv.${s.lv+1}</span><small>${sk.pwr>0? '위력 +25%' : '효과 강화'} · 같은 스킬을 한 단계 더 키운다</small></button>
     <div class="lootBtns">
       <button class="btn ghost" data-act="skPass">패스<small>+${skillPassSouls()} ◆</small></button>
       <button class="btn gold" data-act="skRec">★ 추천대로 고르기<small>강화하기 추천</small></button>
@@ -4764,17 +4832,17 @@ function htmlSkillPick(){
     ${confirmHtml}
     <div class="lootBtns">
       ${passBtn}
-      <button class="btn teal" data-act="skUpgradeMode">기존 스킬 강화<small>하나 골라 Lv +1 (위력 +25%)</small></button>
+      <button class="btn teal" data-act="skUpgradeMode">기존 스킬 강화<small>하나 골라 Lv +1 (위력 +25% · 효과 강화)</small></button>
     </div>`;
   } else {
     const s = sel!=null ? r.skills[sel] : null;
-    body = `<div class="lootTitle"><h2>스킬 강화</h2><p>강화할 스킬을 골라라 (위력 +25% · 최대 Lv.5)</p></div>
-    <div class="hintLine spHint">강화할 칸을 터치 — 위력 +25% · 최대 Lv.5</div>
+    body = `<div class="lootTitle"><h2>스킬 강화</h2><p>강화할 스킬을 골라라 (위력 +25% · 효과 강화 · 최대 Lv.5)</p></div>
+    <div class="hintLine spHint">강화할 칸을 터치 — 위력 +25% · 효과 강화 · 최대 Lv.5</div>
     <div class="slotGrid">${[0,1,2,3,4].map(i=>skPickSlotHtml(i, sel)).join('')}</div>
     ${sel==null ? skCmpHintHtml() : skUpgradeCmpHtml(sel)}
     ${sel!=null ? (s.lv>=5
       ? `<button class="btn ghost block skConfirm" disabled><span>${sel+1}번 칸 · 이미 최대 강화 (Lv.5)</span></button>`
-      : `<button class="btn gold block skConfirm" data-act="skSlot" data-i="${sel}"><span>${sel+1}번 칸 강화</span><small>${DATA.SKILLS[s.id].nm} Lv.${s.lv} → Lv.${s.lv+1} (위력 +25%)</small></button>`) : ''}
+      : `<button class="btn gold block skConfirm" data-act="skSlot" data-i="${sel}"><span>${sel+1}번 칸 강화</span><small>${DATA.SKILLS[s.id].nm} Lv.${s.lv} → Lv.${s.lv+1} (${DATA.SKILLS[s.id].pwr>0? '위력 +25%' : '효과 강화'})</small></button>`) : ''}
     <div class="lootBtns">
       <button class="btn ghost" data-act="skBack">돌아가기</button>
       ${passBtn}
@@ -4789,13 +4857,13 @@ function htmlBonfire(){
   const healAmt = Math.min(st.hpMax - r.hp, Math.round(st.hpMax*0.4));
   let body = `<div class="lootTitle"><h2>화톳불</h2><p>불은 아직 꺼지지 않았다. 숨을 고르거나, 칼을 갈거나.</p></div>`;
   if(G.bonfireSub==='upgrade'){
-    body += `<div class="hintLine" style="font-size:11.5px">단련할 스킬을 골라라 (+25% 위력, 최대 Lv.5)</div>
+    body += `<div class="hintLine" style="font-size:11.5px">단련할 스킬을 골라라 (+25% 위력 · 효과 강화, 최대 Lv.5)</div>
     <div class="slotGrid">${[0,1,2,3,4].map(i=>slotOptHtml(i,'bonfireSlot')).join('')}</div>
     <button class="btn ghost block" data-act="bonfireBack" style="margin-top:8px">돌아가기</button>`;
   } else {
     body += `<div class="choiceList">
       <button class="choiceCard gold" data-act="bonfireHeal"><div class="cc-ico">${ART.room('bonfire')}</div><div><b>숨 고르기 — HP 회복</b><span>최대 HP의 40% 회복 (+${fmt(healAmt)}) · ${fmt(r.hp)} → ${fmt(r.hp+healAmt)}</span></div></button>
-      <button class="choiceCard cyan" data-act="bonfireMeditate"><div class="cc-ico">${ART.elIcon('holy')}</div><div><b>단련 — 스킬 강화</b><span>스킬 하나를 강화한다 (위력 +25%, 최대 Lv.5)</span></div></button>
+      <button class="choiceCard cyan" data-act="bonfireMeditate"><div class="cc-ico">${ART.elIcon('holy')}</div><div><b>단련 — 스킬 강화</b><span>스킬 하나를 강화한다 (위력 +25% · 효과 강화, 최대 Lv.5)</span></div></button>
     </div>`;
   }
   return `<div class="lootScreen">${body}</div>`;
@@ -4957,9 +5025,9 @@ function htmlHelpSheet(){
   return `<h3><span>도움말</span><span class="sp"></span><button class="closeX" data-act="closeSheet">✕</button></h3>
   <div class="helpSec"><h4>등급 — 스킬·장비 공통 5단계 (별 5개 만점)</h4><ul>
     <li><b style="color:#9aa0a6">일반 ★☆☆☆☆</b> → <b style="color:#4da6ff">희귀 ★★☆☆☆</b> → <b style="color:#b66dff">영웅 ★★★☆☆</b> → <b style="color:#ffca42">전설 ★★★★☆</b> → <b style="color:#ff4d6d">고유 ★★★★★</b></li>
-    <li><b>스킬 등급</b>은 기준 영웅(주스탯 45·최대HP 650·15층)에서의 턴당 기대 점수와 고유 효과로 매긴다. v5.17부터 점수 구간이 등급 순서 그대로다 — 일반 &lt; 희귀 &lt; 영웅 &lt; 전설 &lt; 고유(고유 스킬이 항상 가장 강하고, 기본 스킬이 고유를 앞지르지 않는다). 스킬 선택 화면은 <b>지금 내 스탯 기준 종합 점수</b>로 새 스킬과 고친 칸을 비교해 <b>▲ 새 스킬이 더 좋아요 / ≒ 취향 차이 / ▼ 기존 유지 추천</b>을 바로 알려준다.</li>
+    <li><b>스킬 등급</b>은 기준 영웅(주스탯 45·최대HP 650·15층)에서의 턴당 기대 점수와 고유 효과로 매긴다. v5.18부터 점수 계산이 장착 스킬과 무관한 고정 기준이라, 15층 기준 영웅에서는 어느 직업·로드아웃에서도 점수 구간이 등급 순서 그대로다 — 일반 &lt; 희귀 &lt; 영웅 &lt; 전설 &lt; 고유. 다만 실제 내 스탯·층수에 따라 회복·보호막·지속피해 스킬의 점수는 달라질 수 있으니, 스킬 선택 화면이 <b>지금 내 스탯 기준 종합 점수</b>로 새 스킬과 고친 칸을 비교해 <b>▲ 새 스킬이 더 좋아요 / ≒ 취향 차이 / ▼ 기존 유지 추천</b>을 바로 알려준다.</li>
     <li><b>장비 점수</b> — 지금 내 스탯 대비 각 옵션의 <b>상대 기여도</b>(100% = 1,000점)다. 공격 스탯은 직업 주스탯 1.0 · 장착 스킬이 쓰는 보조 스탯 0.75~1.0 · 안 쓰는 스탯 0.2 가중, 방어는 받는 피해 감소율, 치명타는 기대 딜 증가율, 최대 HP는 늘어난 비율, 고유 효과(흡혈+·방벽·금기 등)도 같은 저울로 환산한다 — 1층이든 100층이든 주스탯 몇 점이 방어·치명타·흡혈을 압도하지 않는다.</li>
-    <li><b>고유 장비(★★★★★)</b> — 전설 위의 최상위 등급. 전설보다 기본 스탯이 약 +40% 높고, <b>고유 능력 2종</b>이 붙는다. 10층 단위 <b>보스</b>(10층 14%·20층 18%·30층 22%…), <b>재앙</b>(10%), <b>15층+ 정예</b>(5%~)에서만 드물게 나온다(일반 전투에서는 안 나온다). 분해 시 영혼석 260+. <b>60% 확률로 원작 '전설의 무구' 155종</b>(무기 54·투구 10·방어구 45·장갑 11·장신구 35) 중 하나의 이름과 대표 패시브가 붙는다.</li>
+    <li><b>고유 장비(★★★★★)</b> — 전설 위의 최상위 등급. 전설보다 기본 스탯이 약 +40% 높고, <b>고유 능력 2종</b>이 붙는다. 10층 단위 <b>보스</b>(10층 14%·20층 18%·30층 22%…), <b>재앙</b>(10%), <b>15층+ 정예</b>(5%~)에서만 드물게 나온다(일반 전투에서는 안 나온다). 분해 시 영혼석 208+층(예: 15층 223). <b>60% 확률로 원작 '전설의 무구' 155종</b>(무기 54·투구 10·방어구 45·장갑 11·장신구 35) 중 하나의 이름과 대표 패시브가 붙는다.</li>
     <li>등급마다 색·별이 같다: 회색/파랑/보라/금색/진홍·황금 이중 광택.</li>
   </ul></div>
   <div class="helpSec"><h4>방 태그 (한 방에 1~3개가 랜덤으로 붙는다)</h4><ul>${tags}
@@ -4987,7 +5055,7 @@ function htmlHelpSheet(){
   </ul></div>
   <div class="helpSec"><h4>지역 · 계약 · 룬 · 주사위 도박 · 도감 (Batch 3)</h4><ul>
     <li><b>6개 지역</b> — 1.폐허의 지하묘지(1~20층) → 2.피의 성당(21~40층) → 3.부패한 늪지(41~60층) → 4.얼어붙은 왕좌(61~80층) → 5.심연의 탑 정상(81~100층) → 6.무한의 나락(101층+). 지역의 마지막 보스(20·40·60·80·100층)를 쓰러뜨리면 다음 지역이 해금된다.</li>
-    <li><b>지역 이동 · 재파밍</b> — 타이틀의 [지역 이동]에서 해금한 지역을 골라 그 시작 층부터 새 등반을 시작해 장비·계약·룬·영혼석을 다시 모은다(직업 선택 가능 · 해당 지역 레벨과 희귀 장비 5종 지급).</li>
+    <li><b>지역 이동 · 재파밍</b> — 타이틀의 [지역 이동]에서 해금한 지역을 골라 그 시작 층부터 새 등반을 시작해 장비·계약·룬·영혼석을 다시 모은다(직업 선택 가능 · 지역 시작 층·시작 레벨과 함께 지역 등급의 장비 5종 지급 — 폐허의 지하묘지 일반 · 피의 성당/부패한 늪지/얼어붙은 왕좌 전설 · 심연의 탑 정상/무한의 나락 고유).</li>
     <li><b>계약(부적) 1칸 · 룬 1칸</b> — 장비 5칸(무기·투구·방어구·장갑·장신구) 외에 계약과 룬을 하나씩 장착한다. 계약은 방어·흡혈·선제·영혼석 등, 룬은 스킬 쿨타임·위력·연쇄·화염 등 전투 스타일을 바꾼다. 방 화면의 계약/룬 배지를 탭해 교체·상세 확인. 보스·정예·보물·도박 방 드롭과 실험실 뽑기(◆100)·확정 강화(단계별 ◆120→160→240→360)로 해금·강화(Lv.1~5, 계정 공용).</li>
     <li><b>기묘한 이벤트 방</b> — 방 후보에 14% 안팎으로 등장. 보물 상자·피의 제단·낡은 비석·독침 회랑·떠돌이 상인에 <b>마른 우물·피의 고해성사실·금 간 거울·속삭이는 묘비·이름 없는 제물·썩은 왕관</b> 6종이 더해졌다. 주사위 1~6: <b>5~6 대박 · 3~4 소소 · 1~2 함정</b>.</li>
     <li><b>도감</b> — 타이틀/메뉴에서 열어 마물·보스(20) · 장비(고유 24 포함 44) · 스킬(${Object.keys(DATA.SKILLS).length}) · 계약·룬(38) · 지역(6) · <b>전설의 무구(155)</b>의 발견률 %를 본다. 미발견은 검은 실루엣.</li>

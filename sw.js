@@ -3,8 +3,9 @@
    v5-14: 영웅 크기 확대(148×138)·일반 몹 176×156·보스/재앙 204×190 정면 대치 구도
    v5-15: 사망 원인 리포트(적 초상화·결정타 박스·직전 로그 4줄) — 캐시 이름만 갱신
    v5-16: 직업 4종(암살자·네크로맨서·뱀파이어·발키리) 원화 h_*.webp 프리캐시 + 부품 20종·5칸·확정 강화 Lv.5
-   v5-17: 스킬 등급 전수 리밸런스(59종) · 흡혈 설명문 수정 — 캐시 이름만 갱신 */
-const CACHE = 'buried-tower-v5-17';
+   v5-17: 스킬 등급 전수 리밸런스(59종) · 흡혈 설명문 수정 — 캐시 이름만 갱신
+   v5-18: 심층 QA 버그수정(적 기술 순환·반사 처치 레이스·쓰나미·레벨 스케일·전투 규칙·계약·문구) — 캐시 이름만 갱신 */
+const CACHE = 'buried-tower-v5-18';
 const ASSETS = [
   './', './index.html', './manifest.json', './css/style.css',
   './js/data.js', './js/art.js', './js/skill-icons.js', './js/audio.js',
@@ -29,7 +30,7 @@ const ASSETS = [
   './img/skills_c.webp', './img/skills_d.webp', './img/title_skull.webp', './img/ui_soul.webp',
 ];
 
-/* 캐시 키는 쿼리스트링(?v=5.17)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
+/* 캐시 키는 쿼리스트링(?v=5.18)을 뺀 경로로 정규화 — 버전이 올라가도 오프라인 캐시 히트 유지 */
 function canon(url){
   try{ const u = new URL(url, self.location.href); u.search = ''; u.hash = ''; return u.href; }catch(e){ return url; }
 }

@@ -121,11 +121,12 @@ DATA.skillDesc = function(id, lv){
   const P = [];
   if(sk.pwr>0) P.push((sk.hits>1? sk.hits+'연타 ':'')+'위력 '+Math.round(sk.pwr*m)+'%('+DATA.STATS[sk.st].nm+')');
   if(sk.first) P.push('턴 미소모');
-  const f = sk.fx||{};
+  /* v5.18 — 레벨 스케일(보호막·반사·회피·공세·방벽·회복)은 game.js skillFxAt()과 같은 규칙을 쓴다 */
+  const f = (typeof skillFxAt === 'function') ? skillFxAt(sk, lv||1) : (sk.fx||{});
   if(f.pierce) P.push('관통');
   if(f.track) P.push('추적');
   if(f.lifesteal) P.push('흡혈 '+Math.round(f.lifesteal*100)+'%');
-  if(f.healPct) P.push('HP '+Math.round(f.healPct*100+ (lv>1? 5*(lv-1):0))+'% 회복');
+  if(f.healPct) P.push('HP '+Math.round(f.healPct*100)+'% 회복');
   if(f.shieldPct) P.push('보호막 '+Math.round(f.shieldPct*100)+'%');
   if(f.barrier) P.push('방벽 +'+f.barrier);
   if(f.poison) P.push('중독 '+f.poison+'중첩');
@@ -350,7 +351,7 @@ DATA.UNIQUES = [
   {k:'stormSlash', nm:'폭풍', w:3, minRar:3, rb:true, desc:'적에게 피해를 입힐 때마다 적 방어 감소가 10%씩 누적된다 (최대 60%)'},
   {k:'poisonMaster', nm:'독의 달인', w:3, minRar:3, rb:true, desc:'적에게 주는 중독·출혈 지속 피해가 두 배가 된다'},
   {k:'vigorous', nm:'혈기왕성', w:2, minRar:3, rb:true, forbidden:true, desc:'HP가 35% 이하일 때 스킬을 쓰면 전투당 1회 HP를 완전히 회복한다'},
-  {k:'tsunami', nm:'쓰나미', w:2, minRar:3, rb:true, desc:'쿨다운 5 이상인 스킬을 쓰면 방어 무시 추가 일격(공격력 150%)이 터진다'},
+  {k:'tsunami', nm:'쓰나미', w:2, minRar:3, rb:true, desc:'쿨다운 3 이상인 스킬을 쓰면 방어 무시 추가 일격(공격력 150%)이 터진다'},
   /* ── v5-7 원작 베리드본즈 상징 패시브 12종 ── */
   {k:'hpBoost', nm:'HP 부스트', w:3, rb:true, desc:'모든 최대 HP +% 보너스가 2배가 되고 최대 HP 상한을 무시한다 (최대 10,000,000)'},
   {k:'vitality', nm:'생명력', w:3, rb:true, desc:'전투 시작 시 방벽을 1 소모해 최대 HP +25% (최대 8중첩 · 전투가 길어지면 초기화)'},
@@ -584,7 +585,7 @@ DATA.KEYWORDS = {
   '폭풍': {col:'#ffb347', desc:'적에게 피해를 입힐 때마다 적의 방어 감소가 10%씩 누적된다(최대 60%).'},
   '독의 달인': {col:'#ffb347', desc:'적에게 주는 중독·출혈 지속 피해가 두 배가 된다.'},
   '혈기왕성': {col:'#ff4d6d', fg:true, desc:'금기 — HP가 35% 이하일 때 스킬을 쓰면 전투당 1회 HP를 완전히 회복한다.'},
-  '쓰나미': {col:'#ffb347', desc:'쿨다운 5 이상인 스킬을 쓰면 공격력 150%의 방어 무시 추가 일격이 터진다.'},
+  '쓰나미': {col:'#ffb347', desc:'쿨다운 3 이상인 스킬(파멸의 일격·마력 폭주·성역 전개·축복의 방벽·그림자 회피 등)을 쓰면 공격력 150%의 방어 무시 추가 일격이 터진다.'},
   /* ── v5-7 신규 패시브 12종 ── */
   'HP 부스트': {col:'#ffb347', desc:'모든 최대 HP +% 보너스가 2배로 적용되고, 최대 HP 상한(9,999)을 무시해 최대 10,000,000까지 오른다.'},
   '생명력': {col:'#ffb347', desc:'전투 시작 시 방벽이 1개 이상 있으면 방벽 1개를 소모해 최대 HP +25%를 얻는다. 빠른 전투를 이어 갈수록 중첩된다(최대 8중첩). 전투가 길어지면 초기화된다.'},
@@ -706,7 +707,9 @@ DATA.CONTRACTS = [
   {id:'luck',    nm:'행운의 징표', tier:'B', desc:'행운은 준비된 자에게만 미소 짓는다.',
    fx:lv=>({crit:6+2*lv, dropBonus:0.08+0.04*lv}), lines:lv=>[`치명타 +${6+2*lv}%`, `장비 드롭 확률 +${Math.round((0.08+0.04*lv)*100)}%p`]},
   {id:'blood',   nm:'피의 맹세', tier:'A', desc:'흘린 피가 다시 나를 채운다. 대가는 약간의 상처.',
-   fx:lv=>({lifesteal:0.05+0.02*lv, dmgTaken:0.05}), lines:lv=>[`흡혈 ${Math.round((0.05+0.02*lv)*100)}%`, '받는 피해 +5%']},
+   /* v5.18 — 같은 A급 「흡혈의 계약」보다 항상 높은 흡혈 + 페널티 상응 공격력 보너스(dmgUp)로 A급 개성 부여 */
+   fx:lv=>({lifesteal:0.08+0.03*lv, dmgUp:0.05+0.01*lv, dmgTaken:0.05}),
+   lines:lv=>[`흡혈 ${Math.round((0.08+0.03*lv)*100)}%`, `주는 피해 +${Math.round((0.05+0.01*lv)*100)}%`, '받는 피해 +5%']},
   {id:'vamp',    nm:'흡혈의 계약', tier:'A', desc:'어둠의 계약은 피를 갈증 삼아 되돌려준다.',
    fx:lv=>({lifesteal:0.06+0.03*lv}), lines:lv=>[`흡혈 ${Math.round((0.06+0.03*lv)*100)}%`]},
   {id:'fury',    nm:'광폭의 맹세', tier:'S', desc:'이성을 걸고 폭주를 얻는다.',
@@ -714,7 +717,8 @@ DATA.CONTRACTS = [
   {id:'agony',   nm:'단말마의 각인', tier:'S', desc:'죽어가는 자들의 마지막 절규를 봉인한다.',
    fx:lv=>({ignoreAgony:true, crit:3*lv}), lines:lv=>['적의 단말마(자폭) 완전 무시', `치명타 +${3*lv}%`]},
   {id:'undying', nm:'불사의 서약', tier:'S', desc:'한 번은 죽음의 문턱에서 돌아온다.',
-   fx:lv=>({unyielding:1, dmgRed:0.04*lv}), lines:lv=>['전투당 1회 치명상을 HP 1로 버팀', `받는 피해 −${Math.round(0.04*lv*100)}%`]},
+   /* v5.18 — S 등급이 A 「불굴의 성약」(0.05+0.03×lv)에게 Lv.1~4에서 열세던 역전 해소: 0.06+0.04×lv = 10%~26% */
+   fx:lv=>({unyielding:1, dmgRed:0.06+0.04*lv}), lines:lv=>['전투당 1회 치명상을 HP 1로 버팀', `받는 피해 −${Math.round((0.06+0.04*lv)*100)}%`]},
   {id:'ward',    nm:'수호의 서약', tier:'S', desc:'지키겠다는 맹세가 갑주가 된다.',
    fx:lv=>({barrier:1+lv, hpPct:0.10+0.05*lv}), lines:lv=>[`방벽 +${1+lv}`, `최대 HP +${Math.round((0.10+0.05*lv)*100)}%`]},
   {id:'eternal', nm:'영겁의 맹세', tier:'U', desc:'영원을 건 맹세 — 힘도 신체도 죽음을 모른다.',
